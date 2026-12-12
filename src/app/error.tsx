@@ -24,9 +24,9 @@ export default function ErrorPage({
         <em>stopped mid-page.</em>
       </h1>
       <p className="mt-6 max-w-md text-sm leading-relaxed text-muted md:text-base">
-        This page failed to render. Your saved reports stay in this browser and
-        are not affected. Retry the render, or start again from the landing
-        page.
+        This page failed to render. Your saved reports are stored in your
+        account and are not affected. Retry the render, or start again from the
+        landing page.
       </p>
 
       <div className="mt-8 flex flex-wrap gap-3">

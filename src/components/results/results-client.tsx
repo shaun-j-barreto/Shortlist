@@ -14,6 +14,7 @@ import {
 
 export function ResultsClient() {
   const {
+    mode,
     status,
     entries,
     activeId,
@@ -51,6 +52,7 @@ export function ResultsClient() {
         >
           <div className="border-b border-hairline py-5">
             <HistoryBar
+              mode={mode}
               entries={entries}
               activeId={activeId}
               comparing={comparing}

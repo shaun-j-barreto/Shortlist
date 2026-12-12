@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Printer, Trash2, X } from "lucide-react";
 import type { HistoryEntry } from "@/lib/analyzer/types";
+import { useAnalysis } from "@/context/AnalysisContext";
 import { formatDate } from "@/lib/client/format";
 import { ScorePanel } from "@/components/results/score-panel";
 import { TelemetryStrip } from "@/components/results/telemetry-strip";
@@ -31,6 +32,8 @@ export function ReportView({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const timerRef = useRef<number | null>(null);
   const { meta } = entry.data;
+  const { mode } = useAnalysis();
+  const isServer = mode === "server";
 
   useEffect(() => {
     return () => {
@@ -131,7 +134,7 @@ export function ReportView({
           </button>
           <span aria-live="polite" className="sr-only">
             {confirmRemove
-              ? "Remove this report? Activate the confirm button to delete it from this browser."
+              ? "Remove this report? Activate the confirm button to delete it."
               : ""}
           </span>
         </div>
@@ -139,8 +142,9 @@ export function ReportView({
 
       {storageError ? (
         <p className="mt-5 border border-warning/40 bg-warning/5 px-4 py-3 text-xs leading-relaxed text-ink">
-          Browser storage is blocked, so this report stays in memory only. It
-          will disappear when you close or reload the page.
+          {isServer
+            ? "Shortlist could not reach the server, so this report may be out of date. Refresh to try again."
+            : "Browser storage is blocked, so this report stays in memory only. It will disappear when you close or reload the page."}
         </p>
       ) : null}
 
@@ -183,7 +187,9 @@ export function ReportView({
       </div>
 
       <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
-        <span>Stored in this browser only</span>
+        <span>
+          {isServer ? "Stored in your account" : "Stored in this browser only"}
+        </span>
         <span>Deterministic telemetry + Gemini read</span>
         <span>No file retention</span>
       </footer>

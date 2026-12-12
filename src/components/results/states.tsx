@@ -6,7 +6,7 @@ import { AnalyzeResumeButton } from "@/components/ui/resumeModal/analyze-resume-
 import { useAnalysis } from "@/context/AnalysisContext";
 
 export function EmptyState() {
-  const { loadSample } = useAnalysis();
+  const { mode, loadSample } = useAnalysis();
 
   return (
     <main
@@ -24,9 +24,9 @@ export function EmptyState() {
             <em>yet.</em>
           </h1>
           <p className="mt-6 max-w-md text-sm leading-relaxed text-muted md:text-base">
-            Reports live in this browser, not on a server. Upload a resume to
-            create the first one, or open the specimen to see exactly what the
-            analyzer returns.
+            {mode === "server"
+              ? "Run an analysis to create the first report. Your three most recent reports stay attached to your account."
+              : "This is the public specimen viewer. Sign in to run your own analysis; Shortlist keeps your three most recent reports."}
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -89,7 +89,8 @@ export function EmptyState() {
 }
 
 export function StorageErrorState() {
-  const { retry } = useAnalysis();
+  const { mode, retry } = useAnalysis();
+  const isServer = mode === "server";
 
   return (
     <main
@@ -97,15 +98,17 @@ export function StorageErrorState() {
       className="mx-auto max-w-[760px] px-5 py-20 md:px-8 md:py-28"
     >
       <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-danger-strong">
-        Storage error
+        {isServer ? "Report error" : "Storage error"}
       </p>
       <h1 className="mt-4 font-display text-4xl leading-[0.95] tracking-tight text-ink md:text-6xl">
-        This browser is blocking local storage.
+        {isServer
+          ? "The report could not be updated."
+          : "This browser is blocking local storage."}
       </h1>
       <p className="mt-5 text-sm leading-relaxed text-muted md:text-base">
-        Shortlist keeps reports in localStorage, so private browsing or a
-        strict privacy setting can stop history from loading. You can still run
-        a new analysis; the report will stay in memory for this visit only.
+        {isServer
+          ? "Shortlist stores reports in your account. Refresh to try again; if the problem persists, sign out and back in."
+          : "Shortlist keeps the specimen in localStorage, so private browsing or a strict privacy setting can stop it from loading. You can still sign in and run a real analysis."}
       </p>
 
       <div className="mt-8 flex flex-wrap gap-3">
@@ -116,12 +119,14 @@ export function StorageErrorState() {
           className="inline-flex h-12 items-center gap-2 border border-hairline bg-surface px-5 text-sm font-semibold text-ink transition-colors hover:border-ink"
         >
           <RefreshCw className="h-4 w-4" aria-hidden />
-          Retry storage
+          {isServer ? "Refresh" : "Retry storage"}
         </button>
       </div>
 
       <p className="mt-6 border-t border-hairline pt-4 font-mono text-[9px] uppercase leading-relaxed tracking-[0.14em] text-muted">
-        Nothing is sent to a server when history loads.
+        {isServer
+          ? "Reports are scoped to your account and never shared."
+          : "The specimen never leaves this browser."}
       </p>
     </main>
   );

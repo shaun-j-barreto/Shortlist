@@ -45,7 +45,7 @@ export function SiteFooter() {
                 className="w-full sm:w-auto"
               />
               <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.16em] text-canvas/70">
-                No account · No file retention · Press A
+                Google sign-in · No file retention · Press A
               </p>
             </div>
           </div>

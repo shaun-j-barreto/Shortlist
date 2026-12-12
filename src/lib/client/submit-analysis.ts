@@ -11,7 +11,7 @@ export type SubmitError = {
 };
 
 export type SubmitResult =
-  | { ok: true; data: AnalyzeResponse }
+  | { ok: true; data: AnalyzeResponse; reportId: string }
   | { ok: false; error: SubmitError; aborted?: boolean };
 
 const ERROR_CODES: readonly ApiErrorCode[] = [
@@ -21,6 +21,8 @@ const ERROR_CODES: readonly ApiErrorCode[] = [
   "UNSUPPORTED_FILE_TYPE",
   "SCANNED_PDF",
   "RATE_LIMITED",
+  "QUOTA_EXCEEDED",
+  "UNAUTHENTICATED",
   "ANALYSIS_FAILED",
   "INTERNAL_ERROR",
 ];
@@ -35,6 +37,13 @@ function isApiError(value: unknown): value is ApiErrorBody {
     typeof value.error === "string" &&
     ERROR_CODES.includes(value.code as ApiErrorCode)
   );
+}
+
+function readReportId(value: unknown): string | null {
+  if (!isRecord(value)) return null;
+
+  const reportId = value.reportId;
+  return typeof reportId === "string" && reportId.length > 0 ? reportId : null;
 }
 
 export function isAnalyzeResponse(value: unknown): value is AnalyzeResponse {
@@ -64,8 +73,11 @@ function statusMessage(status: number): string {
   if (status === 413) {
     return "The upload is too large for the server. Try a smaller file.";
   }
+  if (status === 401) {
+    return "Sign in to analyze a resume.";
+  }
   if (status === 429) {
-    return "Too many analyses from this connection. Wait a few minutes and retry.";
+    return "Too many analyses right now. Wait a few minutes and retry.";
   }
   if (status >= 500) {
     return "The analyzer hit an internal error. Please retry.";
@@ -147,5 +159,17 @@ export async function submitAnalysis(
     };
   }
 
-  return { ok: true, data: payload };
+  const reportId = readReportId(payload);
+
+  if (!reportId) {
+    return {
+      ok: false,
+      error: {
+        message:
+          "The report was analyzed but could not be saved. Run the analysis again.",
+      },
+    };
+  }
+
+  return { ok: true, data: payload, reportId };
 }

@@ -24,6 +24,12 @@ export const CACHE_TTL_MS = 30 * 60 * 1000;
 export const RATE_LIMIT_MAX_REQUESTS = 10;
 export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
+/** Reports kept per signed-in user. Older rows are pruned on every insert. */
+export const ANALYSIS_RETENTION_LIMIT = 3;
+
+/** Completed analyses allowed per user per calendar month (UTC). */
+export const MONTHLY_ANALYSIS_QUOTA = 10;
+
 export const RUBRIC_WEIGHTS_WITH_JD = {
   keywordAlignment: 0.3,
   impactQuantification: 0.25,

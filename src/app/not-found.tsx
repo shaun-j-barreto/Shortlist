@@ -34,8 +34,8 @@ export default function NotFound() {
           This page never made the shortlist.
         </h1>
         <p className="mt-6 max-w-md text-sm leading-relaxed text-muted md:text-base">
-          The URL does not resolve to a page. Reports you saved live in this
-          browser, not on a server, so nothing was lost.
+          The URL does not resolve to a page. Reports saved to your account are
+          untouched, so nothing was lost.
         </p>
 
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
