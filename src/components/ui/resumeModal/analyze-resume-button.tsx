@@ -1,8 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { useModal } from "@/components/ui/resumeModal/animated-modal";
+import { authClient } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "compact" | "inverse" | "outline";
@@ -30,11 +32,27 @@ export function AnalyzeResumeButton({
   children,
 }: AnalyzeResumeButtonProps) {
   const { open, setOpen } = useModal();
+  const { data: session, isPending } = authClient.useSession();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  function handleClick() {
+    if (isPending) return;
+
+    if (!session) {
+      const next = pathname && pathname.length > 0 ? pathname : "/";
+      router.push(`/login?next=${encodeURIComponent(next)}`);
+      return;
+    }
+
+    setOpen(true);
+  }
 
   return (
     <button
       type="button"
-      onClick={() => setOpen(true)}
+      onClick={handleClick}
+      disabled={isPending}
       aria-haspopup="dialog"
       aria-expanded={open}
       className={cn(

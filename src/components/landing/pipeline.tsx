@@ -87,7 +87,7 @@ export function Pipeline() {
         </div>
 
         <p className="mt-12 border-t border-hairline pt-4 font-mono text-[9px] uppercase tracking-[0.16em] text-muted">
-          Limits · 5 MB maximum · 40 pages · 10 analyses per 15 minutes · one
+          Limits · 5 MB maximum · 40 pages · 10 analyses per month · one
           corrective retry
         </p>
       </div>

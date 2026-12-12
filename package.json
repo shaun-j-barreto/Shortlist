@@ -9,11 +9,17 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@google/genai": "^1.22.0",
+    "@neondatabase/serverless": "^1.2.2",
+    "better-auth": "^1.7.30",
     "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
     "lucide-react": "^0.525.0",
     "mammoth": "^1.13.1",
     "motion": "^12.23.1",
@@ -32,10 +38,12 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "15.3.5",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "vite": "^7.3.8",
     "vitest": "^5.1.2"
   }
 }

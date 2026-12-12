@@ -3,7 +3,7 @@ import { KeyboardShortcuts } from "@/components/landing/keyboard-shortcuts";
 import { ResumeXray } from "@/components/landing/resume-xray";
 import { SampleAuditButton } from "@/components/landing/sample-audit-button";
 
-const meta = ["PDF / DOCX", "Up to 5 MB", "~30 seconds", "Zero data retention"];
+const meta = ["PDF / DOCX", "Up to 5 MB", "~30 seconds", "No file retention"];
 
 export function Hero() {
   return (
@@ -22,7 +22,7 @@ export function Hero() {
           <span className="hidden sm:inline">
             Deterministic + multimodal
           </span>
-          <span>No account required</span>
+          <span>Sign in with Google</span>
         </div>
 
         <div className="grid gap-14 py-16 md:py-20 lg:grid-cols-12 lg:gap-10 lg:py-24">

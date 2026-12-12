@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AccountMenu } from "@/components/account/account-menu";
 import { AnalyzeResumeButton } from "@/components/ui/resumeModal/analyze-resume-button";
 
 const navigation = [
@@ -42,6 +43,7 @@ export function SiteHeader() {
           <span className="hidden font-mono text-[9px] uppercase tracking-[0.16em] text-muted lg:inline">
             PDF / DOCX · 5 MB
           </span>
+          <AccountMenu />
           <AnalyzeResumeButton variant="compact" />
         </div>
       </div>

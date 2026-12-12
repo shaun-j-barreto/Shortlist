@@ -13,7 +13,7 @@ const faqs = [
   {
     question: "What happens to my resume?",
     answer:
-      "The file is processed in memory and is not persisted. An identical request may reuse a short-lived in-memory report cache for up to 30 minutes on the same server instance. Operational logs contain metadata only — never file names, resume text, job descriptions, or model output. Reports you keep in history stay in your browser.",
+      "The file is processed in memory and is never persisted. An identical request may reuse a short-lived in-memory report cache for up to 30 minutes on the same server instance. Operational logs contain metadata only — never file names, resume text, job descriptions, or model output. Only the derived report is saved, and only to your account when you are signed in.",
   },
   {
     question: "How is the score calculated?",
@@ -38,7 +38,7 @@ const faqs = [
   {
     question: "Can I compare analyses or delete them?",
     answer:
-      "The dashboard keeps your last five reports in local storage so you can compare versions. There is no account and no server-side history. Clearing a report or clearing history removes it from your browser immediately.",
+      "Signing in with Google keeps your three most recent reports attached to your account so you can compare versions on any device. Ten analyses are included per calendar month. Deleting a report removes it immediately; deleting your account removes everything.",
   },
 ];
 

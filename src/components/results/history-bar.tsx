@@ -3,9 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { GitCompareArrows, Trash2, X } from "lucide-react";
 import type { HistoryEntry } from "@/lib/analyzer/types";
+import type { AnalysisMode } from "@/context/AnalysisContext";
+import { HISTORY_LIMIT } from "@/lib/client/analysis-store";
 import { formatShortDate } from "@/lib/client/format";
 
 type HistoryBarProps = {
+  mode: AnalysisMode;
   entries: HistoryEntry[];
   activeId: string | null;
   comparing: boolean;
@@ -15,6 +18,7 @@ type HistoryBarProps = {
 };
 
 export function HistoryBar({
+  mode,
   entries,
   activeId,
   comparing,
@@ -22,6 +26,7 @@ export function HistoryBar({
   onClear,
   onToggleCompare,
 }: HistoryBarProps) {
+  const isServer = mode === "server";
   const [confirmClear, setConfirmClear] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -53,7 +58,8 @@ export function HistoryBar({
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
           <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-muted">
-            Saved in this browser · {entries.length}/5
+            {isServer ? "Saved reports" : "Saved in this browser"} ·{" "}
+            {entries.length}/{HISTORY_LIMIT}
           </p>
           <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
             {entries.map((entry, index) => {
@@ -126,14 +132,20 @@ export function HistoryBar({
             ) : (
               <Trash2 className="h-3.5 w-3.5" aria-hidden />
             )}
-            {confirmClear ? "Confirm clear" : "Clear history"}
+            {confirmClear
+              ? "Confirm clear"
+              : isServer
+                ? "Delete all"
+                : "Clear history"}
           </button>
         </div>
       </div>
 
       <p aria-live="polite" className="sr-only">
         {confirmClear
-          ? "Clear history? Activate the confirm button to remove all saved reports."
+          ? isServer
+            ? "Delete all reports? Activate the confirm button to remove every saved report."
+            : "Clear history? Activate the confirm button to remove all saved reports."
           : ""}
       </p>
     </section>

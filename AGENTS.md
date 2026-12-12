@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Shortlist is a stateless Next.js 15 (App Router) resume diagnostic web app. Users upload a PDF or DOCX resume with target role metadata (and optional company/JD) to receive a deterministic + multimodal Gemini analysis.
+Shortlist is a Next.js 15 (App Router) resume diagnostic web app. Guests can browse the landing page and the public specimen report. Signed-in users upload a PDF or DOCX resume with target role metadata (and optional company/JD) to receive a deterministic + multimodal Gemini analysis, which is persisted as a derived report.
 
 ## Stack & Exact Conventions
 
@@ -18,11 +18,14 @@ Shortlist is a stateless Next.js 15 (App Router) resume diagnostic web app. User
   - Lint: `npm run lint`
   - Test: `npm test`
   - Build: `npm run build`
+  - Generate migration: `npm run db:generate`
+  - Apply migration: `npm run db:migrate` (uses `DATABASE_URL_UNPOOLED`)
 
 ## Hard Constraints
 
 - **Keep Gemini API Key:** Preserve `process.env.GEMINI_API_KEY` via `new GoogleGenAI({})`. Keep the model configurable via `process.env.GEMINI_MODEL ?? "gemini-3-flash-preview"`. Never expose keys to client bundles.
-- **Zero PII Logging:** NEVER `console.log` uploaded filenames, resume text, job descriptions, or raw Gemini outputs. Keep the "zero data retention" promise true.
+- **Zero PII Logging:** NEVER `console.log` uploaded filenames, resume text, job descriptions, or raw Gemini outputs. Guests are ephemeral. Accounts keep only the newest three derived reports plus a monthly counter — never raw PDF/DOCX files, file names, or resume text in logs. Account deletion cascades.
+- **Auth & Database:** Better Auth with Google OAuth only (no email/password, no Resend). Drizzle schema in `src/lib/db/schema.ts` is the source of truth; regenerate core auth tables with `npx @better-auth/cli generate` after changing auth config. Every analysis query must be scoped by `userId`.
 - **No Secret Leakage:** Never read, print, or modify `.env` values.
 - **Clean Dependencies:** Remove unused `three`, `@react-three/fiber`, `@types/three`, `tailwind-scrollbar`, and `@tabler/icons-react`.
 - **No Typos in Contracts:** Always spell `strengths` correctly (retire legacy `strenghts`).
@@ -30,15 +33,32 @@ Shortlist is a stateless Next.js 15 (App Router) resume diagnostic web app. User
 ## Target Architecture (`src/`)
 
 - `src/app/page.tsx` — React Server Component landing page composing client islands.
-- `src/app/results/page.tsx` — Analysis dashboard with explicit state machine (`idle | loading | ready | error`).
-- `src/app/api/submit/route.ts` — Server route (`export const maxDuration = 60`), strict validation, caching, rate limiting, hybrid pipeline.
+- `src/app/results/page.tsx` — Public specimen viewer (localStorage-backed sample, `idle | loading | ready | error`).
+- `src/app/reports/[id]/page.tsx` — Auth-only server-loaded report plus the newest three entries.
+- `src/app/account/page.tsx` — Auth-only profile defaults, quota, and saved report list.
+- `src/app/login/page.tsx` — Public Google sign-in page.
+- `src/app/api/submit/route.ts` — Server route (`export const maxDuration = 60`): session, quota, per-user cache, persistence, pruning.
+- `src/app/api/usage/route.ts` — Remaining analyses, reset date, and form defaults.
+- `src/app/api/reports/route.ts`, `src/app/api/reports/[id]/route.ts` — User-scoped report deletion.
+- `src/app/api/auth/[...all]/route.ts` — Better Auth handler.
+- `src/middleware.ts` — Optimistic cookie redirect for `/account` and `/reports/*`.
+- `src/lib/db/`
+  - `index.ts` — Lazy Neon + Drizzle client (`DATABASE_URL`).
+  - `schema.ts` — Better Auth core tables plus `analyses` and `usage_counters`.
+  - `queries/analyses.ts` — User-scoped report reads, upsert + prune, deletion.
+  - `queries/usage.ts` — Monthly counter and quota snapshot.
+- `src/lib/auth/`
+  - `server.ts` — Lazy Better Auth config (Google provider, `nextCookies`, delete-user).
+  - `client.ts` — Browser auth client.
+  - `session.ts` / `route.ts` — Server-side session guards.
+- `src/lib/quota.ts` — UTC period math and quota snapshots.
 - `src/lib/analyzer/`
   - `extract.ts` — Server-side PDF (`unpdf` or `pdf-parse` with `serverExternalPackages`) + DOCX (`mammoth`) text extraction & magic-byte validation.
   - `deterministic.ts` — Layer 1 objective ATS hygiene, quantification density, weak-verb detection, and JD keyword overlap.
   - `schema.ts` — Shared Zod schemas, JSON Schema export, and inferred TypeScript types.
   - `gemini.ts` — Typed `@google/genai` multimodal call (PDF via `inlineData`; DOCX via extracted text) with `responseJsonSchema`, Zod parse, and 1 retry.
   - `scoring.ts` — Deterministic weighted 0–100 score calculation (never trust LLM total arithmetic).
-  - `cache.ts` — SHA-256 content-hash in-memory LRU cache + lightweight per-IP rate limiter.
+  - `cache.ts` — SHA-256 content-hash in-memory LRU cache + per-user sliding-window rate limiter.
 
 ## Design System Rules ("Editorial Instrument")
 

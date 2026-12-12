@@ -60,14 +60,16 @@ describe("analysis store", () => {
     expect(readSnapshot().entries[0]?.data.meta.fileType).toBe("pdf");
   });
 
-  it("keeps the newest five reports and selects the newest", () => {
+  it("keeps the newest three reports and selects the newest", () => {
     for (let index = 0; index < 7; index += 1) {
       persistAnalysis(makeResponse(index));
     }
 
     const snapshot = readSnapshot();
-    expect(snapshot.entries).toHaveLength(5);
-    expect(snapshot.entries[0]?.data.score).toBe(76);
+    expect(snapshot.entries).toHaveLength(3);
+    expect(snapshot.entries.map((entry) => entry.data.score)).toEqual([
+      76, 75, 74,
+    ]);
     expect(snapshot.activeId).toBe(snapshot.entries[0]?.id);
   });
 

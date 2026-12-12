@@ -20,7 +20,27 @@ afterEach(() => {
 });
 
 describe("submitAnalysis", () => {
-  it("returns a validated analysis response", async () => {
+  it("returns a validated analysis response and report id", async () => {
+    stubFetch(
+      new Response(
+        JSON.stringify({ ...SAMPLE_ANALYSIS, reportId: "report-123" }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      ),
+    );
+
+    const result = await submitAnalysis(new FormData());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.score).toBe(78);
+      expect(result.reportId).toBe("report-123");
+    }
+  });
+
+  it("rejects a successful payload without a report id", async () => {
     stubFetch(
       new Response(JSON.stringify(SAMPLE_ANALYSIS), {
         status: 200,
@@ -30,8 +50,51 @@ describe("submitAnalysis", () => {
 
     const result = await submitAnalysis(new FormData());
 
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.data.score).toBe(78);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.message).toContain("could not be saved");
+    }
+  });
+
+  it("surfaces the monthly quota error", async () => {
+    stubFetch(
+      new Response(
+        JSON.stringify({
+          error: "You have used all 10 analyses this month.",
+          code: "QUOTA_EXCEEDED",
+          retryAfter: 3600,
+        }),
+        { status: 429 },
+      ),
+    );
+
+    const result = await submitAnalysis(new FormData());
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("QUOTA_EXCEEDED");
+      expect(result.error.message).toContain("10 analyses");
+    }
+  });
+
+  it("surfaces an unauthenticated response", async () => {
+    stubFetch(
+      new Response(
+        JSON.stringify({
+          error: "Sign in to analyze a resume.",
+          code: "UNAUTHENTICATED",
+        }),
+        { status: 401 },
+      ),
+    );
+
+    const result = await submitAnalysis(new FormData());
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("UNAUTHENTICATED");
+      expect(result.error.message).toContain("Sign in");
+    }
   });
 
   it("surfaces typed API errors and retry hints", async () => {

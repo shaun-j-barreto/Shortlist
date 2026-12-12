@@ -6,7 +6,7 @@ import type {
 
 export const HISTORY_KEY = "shortlist:v1:history";
 export const ACTIVE_KEY = "shortlist:v1:active";
-export const HISTORY_LIMIT = 5;
+export const HISTORY_LIMIT = 3;
 
 const LEGACY_KEYS = ["resume-data"];
 

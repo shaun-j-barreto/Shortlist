@@ -16,7 +16,6 @@ import {
   useModal,
 } from "./animated-modal";
 import { FileUpload } from "@/components/ui/file-upload";
-import { useAnalysis } from "@/context/AnalysisContext";
 import {
   DOCX_MIME,
   MAX_COMPANY_CHARS,
@@ -26,10 +25,12 @@ import {
   MAX_FILE_SIZE_MB,
   MAX_JOB_DESCRIPTION_CHARS,
   MAX_ROLE_CHARS,
+  MONTHLY_ANALYSIS_QUOTA,
   PDF_MIME,
 } from "@/lib/constants";
 import type { ApiErrorCode } from "@/lib/analyzer/types";
 import { retryCopy } from "@/lib/client/format";
+import { openSampleReport } from "@/lib/client/open-sample";
 import { submitAnalysis } from "@/lib/client/submit-analysis";
 
 type SubmitState =
@@ -71,8 +72,11 @@ export function AnalyzeResumeModalHost() {
   const [jobDescription, setJobDescription] = useState("");
   const [state, setState] = useState<SubmitState>({ status: "idle" });
   const [elapsed, setElapsed] = useState(0);
+  const [quota, setQuota] = useState<{
+    remaining: number;
+    limit: number;
+  } | null>(null);
   const router = useRouter();
-  const { saveAnalysis, loadSample } = useAnalysis();
   const { setOpen, open } = useModal();
   const abortRef = useRef<AbortController | null>(null);
   const errorRef = useRef<HTMLDivElement | null>(null);
@@ -101,6 +105,49 @@ export function AnalyzeResumeModalHost() {
     abortRef.current.abort();
     abortRef.current = null;
     setState({ status: "idle" });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    let cancelled = false;
+
+    fetch("/api/usage")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: unknown) => {
+        if (cancelled || !data || typeof data !== "object") return;
+        const record = data as Record<string, unknown>;
+        if (
+          typeof record.remaining === "number" &&
+          typeof record.limit === "number"
+        ) {
+          setQuota({ remaining: record.remaining, limit: record.limit });
+        }
+
+        if (record.defaults && typeof record.defaults === "object") {
+          const defaults = record.defaults as Record<string, unknown>;
+
+          if (typeof defaults.role === "string") {
+            const value = defaults.role;
+            setRole((current) => (current.trim() ? current : value));
+          }
+          if (typeof defaults.domain === "string") {
+            const value = defaults.domain;
+            setDomain((current) => (current.trim() ? current : value));
+          }
+          if (typeof defaults.experience === "string") {
+            const value = defaults.experience;
+            setExperience((current) => (current.trim() ? current : value));
+          }
+        }
+      })
+      .catch(() => {
+        // The quota line is informational; never block the form.
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -159,15 +206,28 @@ export function AnalyzeResumeModalHost() {
     abortRef.current = null;
 
     if (result.ok) {
-      saveAnalysis(result.data);
+      setState({ status: "idle" });
       setOpen(false);
-      router.push("/results");
+      router.push(`/reports/${result.reportId}`);
       return;
     }
 
     if (result.aborted) {
       setState({ status: "idle" });
       return;
+    }
+
+    if (result.error.code === "UNAUTHENTICATED") {
+      setOpen(false);
+      router.push("/login?next=/");
+      return;
+    }
+
+    if (result.error.code === "QUOTA_EXCEEDED") {
+      setQuota((current) => ({
+        remaining: 0,
+        limit: current?.limit ?? MONTHLY_ANALYSIS_QUOTA,
+      }));
     }
 
     setState({
@@ -187,14 +247,16 @@ export function AnalyzeResumeModalHost() {
 
   function openSample() {
     abortRef.current?.abort();
-    loadSample();
     setOpen(false);
-    router.push("/results");
+    openSampleReport(router.push);
   }
 
   const retryMessage =
-    state.status === "error" ? retryCopy(state.retryAfter) : null;
+    state.status === "error" && state.code !== "QUOTA_EXCEEDED"
+      ? retryCopy(state.retryAfter)
+      : null;
   const activeStage = stageIndex(elapsed);
+  const quotaExhausted = quota?.remaining === 0;
 
   return (
     <Modal>
@@ -398,9 +460,24 @@ export function AnalyzeResumeModalHost() {
                 Open the sample audit
                 <ArrowRight className="h-3 w-3" aria-hidden />
               </button>
-              <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
-                No file retention
-              </p>
+              <div className="text-right">
+                {quota ? (
+                  <p
+                    className={
+                      quotaExhausted
+                        ? "font-mono text-[9px] uppercase tracking-[0.12em] text-danger-strong"
+                        : "font-mono text-[9px] uppercase tracking-[0.12em] text-ink"
+                    }
+                  >
+                    {quotaExhausted
+                      ? "Monthly quota reached · resets on the 1st"
+                      : `${quota.remaining} of ${quota.limit} analyses left this month`}
+                  </p>
+                ) : null}
+                <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
+                  No file retention
+                </p>
+              </div>
             </div>
 
             <ModalFooter className="-mx-6 -mb-6 mt-5 md:-mx-8">
@@ -413,7 +490,7 @@ export function AnalyzeResumeModalHost() {
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || quotaExhausted}
                 className="inline-flex h-10 items-center gap-2 bg-accent-strong px-5 text-sm font-semibold text-white transition-colors hover:bg-ink disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSubmitting ? (
@@ -424,6 +501,8 @@ export function AnalyzeResumeModalHost() {
                     />
                     Analyzing…
                   </>
+                ) : quotaExhausted ? (
+                  "Quota reached"
                 ) : (
                   "Run analysis"
                 )}

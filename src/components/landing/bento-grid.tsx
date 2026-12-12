@@ -303,8 +303,8 @@ export function BentoGrid() {
               ))}
             </ul>
             <p className="mt-4">
-              The last five reports live in your browser. Compare, export, or
-              clear them. No account, no server-side history.
+              Your three most recent reports stay attached to your account.
+              Compare, revisit, or delete them at any time. No files are kept.
             </p>
           </Card>
         </div>
