@@ -89,14 +89,7 @@ export function computeScore(
 }
 
 function normalizeCategory(value: string): SkillDistributionCategory | null {
-  const normalized = value.trim().toLowerCase();
-  const mapped = CATEGORY_ALIASES[normalized];
-  if (mapped) return mapped;
-  if (normalized === "technical") return "Technical";
-  if (normalized === "soft") return "Soft";
-  if (normalized === "domain") return "Domain";
-  if (normalized === "certifications") return "Certifications";
-  return null;
+  return CATEGORY_ALIASES[value.trim().toLowerCase()] ?? null;
 }
 
 export function normalizeSkillDistribution(

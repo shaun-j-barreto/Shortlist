@@ -17,6 +17,20 @@ import type { AnalysisPayload } from "./types";
 const MODEL = process.env.GEMINI_MODEL ?? "gemini-3-flash-preview";
 const MAX_ATTEMPTS = 2;
 
+/**
+ * Per-attempt wall clock. A corrective retry only follows a *validation*
+ * failure, which is fast. A timeout is not retried: it would time out again.
+ * Worst case is therefore 22s + one short retry, inside the route's 120s.
+ */
+export const ATTEMPT_TIMEOUT_MS = 22_000;
+
+function isAbortError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === "AbortError" || error.name === "TimeoutError")
+  );
+}
+
 let client: GoogleGenAI | undefined;
 
 function getClient(): GoogleGenAI {
@@ -210,6 +224,13 @@ type ParseResult =
   | { ok: true; value: AnalysisPayload }
   | { ok: false; issues: string[] };
 
+export type GeneratedAnalysis = {
+  payload: AnalysisPayload;
+  attempts: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+};
+
 function parseAndValidate(
   text: string,
   promptInput: PromptInput,
@@ -244,7 +265,7 @@ function parseAndValidate(
 
 export async function generateAnalysis(
   promptInput: PromptInput,
-): Promise<AnalysisPayload> {
+): Promise<GeneratedAnalysis> {
   const systemInstruction = buildSystemInstruction(new Date());
   const baseParts = buildContentParts(promptInput);
   let issues: string[] = [];
@@ -260,6 +281,8 @@ export async function generateAnalysis(
           ];
 
     let responseText = "";
+    let inputTokens: number | null = null;
+    let outputTokens: number | null = null;
 
     try {
       const response = await getClient().models.generateContent({
@@ -272,15 +295,25 @@ export async function generateAnalysis(
           responseJsonSchema: geminiResponseJsonSchema,
           maxOutputTokens: 24576,
           thinkingConfig: { thinkingBudget: 1024 },
+          abortSignal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
         },
       });
       responseText = response.text ?? "";
+      inputTokens = response.usageMetadata?.promptTokenCount ?? null;
+      outputTokens = response.usageMetadata?.candidatesTokenCount ?? null;
     } catch (error) {
       logEvent("gemini_request_failed", {
         attempt: attempt + 1,
         errorName: getErrorName(error),
         status: getErrorStatus(error),
+        timedOut: isAbortError(error),
       });
+
+      if (isAbortError(error)) {
+        throw new AnalysisFailedError(
+          "The analysis took too long to complete. Please retry.",
+        );
+      }
 
       if (attempt === MAX_ATTEMPTS - 1) {
         throw new AnalysisFailedError(
@@ -299,7 +332,14 @@ export async function generateAnalysis(
 
     previousResponse = responseText;
     const result = parseAndValidate(responseText, promptInput);
-    if (result.ok) return result.value;
+    if (result.ok) {
+      return {
+        payload: result.value,
+        attempts: attempt + 1,
+        inputTokens,
+        outputTokens,
+      };
+    }
 
     issues = result.issues;
     logEvent("gemini_validation_failed", {

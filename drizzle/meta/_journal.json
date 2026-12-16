@@ -8,6 +8,20 @@
       "when": 1797067940313,
       "tag": "0000_demonic_iceman",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797396593556,
+      "tag": "0001_quota_reservations_rate_limits_telemetry",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797398714246,
+      "tag": "0002_ops_events",
+      "breakpoints": true
     }
   ]
 }

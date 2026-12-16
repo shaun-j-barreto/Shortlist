@@ -1,6 +1,9 @@
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 export const MAX_FILE_SIZE_MB = MAX_FILE_SIZE_BYTES / (1024 * 1024);
 
+/** Declared inflation ceiling for DOCX, checked before zip inflation begins. */
+export const MAX_DOCX_UNCOMPRESSED_BYTES = 40 * 1024 * 1024;
+
 export const MAX_JOB_DESCRIPTION_CHARS = 12_000;
 export const MAX_ROLE_CHARS = 200;
 export const MAX_EXPERIENCE_CHARS = 120;
@@ -17,9 +20,6 @@ export const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export const ACCEPTED_MIME_TYPES = [PDF_MIME, DOCX_MIME] as const;
-
-export const CACHE_MAX_ENTRIES = 50;
-export const CACHE_TTL_MS = 30 * 60 * 1000;
 
 export const RATE_LIMIT_MAX_REQUESTS = 10;
 export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;

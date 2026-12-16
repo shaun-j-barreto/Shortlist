@@ -1,5 +1,6 @@
 import {
   DOCX_MIME,
+  MAX_DOCX_UNCOMPRESSED_BYTES,
   MAX_DOMAIN_CHARS,
   MAX_EXPERIENCE_CHARS,
   MAX_COMPANY_CHARS,
@@ -333,7 +334,75 @@ async function extractPdf(input: AnalyzeInput): Promise<ExtractedResume> {
   };
 }
 
+/**
+ * Reads the ZIP central directory and sums the declared uncompressed sizes.
+ *
+ * Mammoth (via jszip) inflates the whole archive before the extracted-text cap
+ * can run, so a 1 MB DOCX that expands to 500 MB is a cheap denial of service.
+ * The central directory states the expanded size up front: 46-byte records,
+ * uncompressed size at +24, name/extra/comment lengths at +28/+30/+32.
+ *
+ * Returns 0 when the archive cannot be parsed; mammoth then reports the real
+ * problem. A ZIP64 marker (0xffffffff) is treated as unbounded, because parsing
+ * the extra field for a document that large buys nothing.
+ */
+export function declaredUncompressedSize(bytes: Uint8Array): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const EOCD_SIGNATURE = 0x06054b50;
+  const CENTRAL_SIGNATURE = 0x02014b50;
+  const ZIP64_MARKER = 0xffffffff;
+  const EOCD_MIN = 22;
+  const searchFloor = Math.max(0, bytes.byteLength - (EOCD_MIN + 0xffff));
+
+  let eocd = -1;
+  for (let offset = bytes.byteLength - EOCD_MIN; offset >= searchFloor; offset -= 1) {
+    if (view.getUint32(offset, true) === EOCD_SIGNATURE) {
+      eocd = offset;
+      break;
+    }
+  }
+
+  if (eocd < 0) return 0;
+
+  const entryCount = view.getUint16(eocd + 10, true);
+  const directoryOffset = view.getUint32(eocd + 16, true);
+
+  if (directoryOffset === ZIP64_MARKER) return Number.MAX_SAFE_INTEGER;
+  if (directoryOffset + 4 > bytes.byteLength) return 0;
+
+  let cursor = directoryOffset;
+  let total = 0;
+
+  for (let index = 0; index < entryCount; index += 1) {
+    if (cursor + 46 > bytes.byteLength) return 0;
+    if (view.getUint32(cursor, true) !== CENTRAL_SIGNATURE) return 0;
+
+    const uncompressed = view.getUint32(cursor + 24, true);
+    if (uncompressed === ZIP64_MARKER) return Number.MAX_SAFE_INTEGER;
+    total += uncompressed;
+
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    cursor += 46 + nameLength + extraLength + commentLength;
+
+    if (total > MAX_DOCX_UNCOMPRESSED_BYTES) return total;
+  }
+
+  return total;
+}
+
 async function extractDocx(input: AnalyzeInput): Promise<ExtractedResume> {
+  // Check the declared size before importing mammoth: the point is to avoid
+  // inflating anything at all.
+  if (declaredUncompressedSize(input.file.bytes) > MAX_DOCX_UNCOMPRESSED_BYTES) {
+    throw new AppError(
+      "FILE_TOO_LARGE",
+      "This document is too large when expanded. Upload a smaller DOCX.",
+      422,
+    );
+  }
+
   const mammoth = (await import("mammoth")).default;
   const buffer = Buffer.from(input.file.bytes);
 

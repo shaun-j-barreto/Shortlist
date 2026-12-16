@@ -11,10 +11,10 @@ import {
   normalizeSkillDistribution,
 } from "./scoring";
 import type {
+  AnalysisPayload,
+  AnalysisTelemetry,
   AnalyzeInput,
   AnalyzeResponse,
-  AnalysisPayload,
-  DeterministicTelemetry,
 } from "./types";
 
 function normalizeAnalysis(
@@ -28,12 +28,12 @@ function normalizeAnalysis(
 
 export type AnalysisResult = {
   response: AnalyzeResponse;
-  deterministic: DeterministicTelemetry;
+  telemetry: AnalysisTelemetry;
 };
 
 export async function analyzeResume(
   input: AnalyzeInput,
-): Promise<AnalyzeResponse> {
+): Promise<AnalysisResult> {
   const extracted = await extractResume(input);
   const deterministic = computeDeterministic({
     text: extracted.text,
@@ -41,41 +41,58 @@ export async function analyzeResume(
     jobDescription: input.jobDescription,
   });
 
-  const rawAnalysis = await generateAnalysis({
+  const startedAt = Date.now();
+  const generated = await generateAnalysis({
     input,
     extracted,
     deterministic,
   });
+  const latencyMs = Date.now() - startedAt;
 
-  const parsed = analysisPayloadSchema.parse(rawAnalysis);
+  const parsed = analysisPayloadSchema.parse(generated.payload);
   const analysis = normalizeAnalysis(parsed);
+  const hasJobDescription = input.jobDescription.trim().length > 0;
   const score = computeScore(analysis.rubricScores, {
-    hasJobDescription: input.jobDescription.trim().length > 0,
+    hasJobDescription,
     deterministic,
   });
+
+  const telemetry: AnalysisTelemetry = {
+    latencyMs,
+    attempts: generated.attempts,
+    inputTokens: generated.inputTokens,
+    outputTokens: generated.outputTokens,
+  };
 
   logEvent("analysis_completed", {
     fileType: extracted.fileType,
     pageCount: extracted.pageCount,
     wordCount: deterministic.wordCount,
-    hasJobDescription: input.jobDescription.trim().length > 0,
+    hasJobDescription,
     score,
+    latencyMs,
+    attempts: telemetry.attempts,
+    inputTokens: telemetry.inputTokens,
+    outputTokens: telemetry.outputTokens,
   });
 
   return {
-    meta: {
-      role: input.role,
-      experience: input.experience,
-      domain: input.domain,
-      targetCompany: input.targetCompany,
-      hasJobDescription: input.jobDescription.trim().length > 0,
-      fileName: input.file.fileName,
-      fileType: extracted.fileType,
-      analyzedAt: new Date().toISOString(),
-      cached: false,
+    response: {
+      meta: {
+        role: input.role,
+        experience: input.experience,
+        domain: input.domain,
+        targetCompany: input.targetCompany,
+        hasJobDescription,
+        fileName: input.file.fileName,
+        fileType: extracted.fileType,
+        analyzedAt: new Date().toISOString(),
+        cached: false,
+      },
+      deterministic,
+      analysis,
+      score,
     },
-    deterministic,
-    analysis,
-    score,
+    telemetry,
   };
 }

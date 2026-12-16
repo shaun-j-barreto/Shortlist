@@ -64,6 +64,47 @@ describe("computeAtsHygieneCap", () => {
     });
     expect(cap).toBeLessThanOrEqual(70);
   });
+
+  it("caps a short resume harder than a borderline one", () => {
+    expect(
+      computeAtsHygieneCap({ ...cleanTelemetry, wordCount: 60 }),
+    ).toBeLessThanOrEqual(45);
+    expect(
+      computeAtsHygieneCap({ ...cleanTelemetry, wordCount: 120 }),
+    ).toBeLessThanOrEqual(65);
+  });
+
+  it("caps for missing sections, thin bullets, and clichés", () => {
+    expect(
+      computeAtsHygieneCap({ ...cleanTelemetry, bulletCount: 1 }),
+    ).toBeLessThanOrEqual(65);
+    expect(
+      computeAtsHygieneCap({ ...cleanTelemetry, quantificationRate: 10 }),
+    ).toBeLessThanOrEqual(85);
+    expect(
+      computeAtsHygieneCap({ ...cleanTelemetry, weakVerbsFound: ["helped"] }),
+    ).toBeLessThanOrEqual(88);
+    expect(
+      computeAtsHygieneCap({ ...cleanTelemetry, clichesFound: ["team player"] }),
+    ).toBeLessThanOrEqual(90);
+
+    const bare = computeAtsHygieneCap({
+      ...cleanTelemetry,
+      contactChecks: {
+        hasEmail: false,
+        hasPhone: false,
+        hasLinkedIn: false,
+        hasGitHub: false,
+      },
+      sectionChecks: {
+        hasExperience: false,
+        hasEducation: false,
+        hasSkills: false,
+        hasProjects: false,
+      },
+    });
+    expect(bare).toBeLessThanOrEqual(55);
+  });
 });
 
 describe("computeScore", () => {
@@ -114,11 +155,51 @@ describe("normalizeSkillDistribution", () => {
     const result = normalizeSkillDistribution([]);
     expect(result.map((item) => item.value)).toEqual([25, 25, 25, 25]);
   });
+
+  it("merges aliases, ignores unknown names, and distributes the rounding remainder", () => {
+    const result = normalizeSkillDistribution([
+      { name: "TECHNICAL SKILLS", value: 1 },
+      { name: "soft skills", value: 1 },
+      { name: "industry", value: 1 },
+      { name: "certification", value: 1 },
+      { name: "astrology", value: 99 },
+      { name: "domain knowledge", value: Number.NaN },
+    ]);
+
+    expect(result.reduce((sum, item) => sum + item.value, 0)).toBe(100);
+    expect(result.map((item) => item.value)).toEqual([25, 25, 25, 25]);
+  });
+
+  it("keeps every category at zero when only unknown names are supplied", () => {
+    const result = normalizeSkillDistribution([
+      { name: "astrology", value: 10 },
+      { name: "vibes", value: 5 },
+    ]);
+
+    expect(result.map((item) => item.value)).toEqual([25, 25, 25, 25]);
+  });
+
+  it("hands the rounding remainder to the largest fraction", () => {
+    const result = normalizeSkillDistribution([
+      { name: "Technical", value: 1 },
+      { name: "Soft", value: 1 },
+      { name: "Domain", value: 1 },
+    ]);
+
+    expect(result.reduce((sum, item) => sum + item.value, 0)).toBe(100);
+    expect(result.map((item) => item.value)).toEqual([34, 33, 33, 0]);
+  });
 });
 
 describe("projectScoreRange", () => {
   it("projects a bounded range from suggested gains", () => {
     expect(projectScoreRange(60, [5, 5, 5])).toEqual({ low: 73, high: 77 });
     expect(projectScoreRange(95, [10, 10])).toEqual({ low: 100, high: 100 });
+  });
+
+  it("ignores non-positive and non-finite gains", () => {
+    expect(
+      projectScoreRange(60, [0, -4, Number.NaN]),
+    ).toEqual({ low: 60, high: 60 });
   });
 });

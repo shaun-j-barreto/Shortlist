@@ -24,6 +24,11 @@ function makeRow(overrides: Partial<AnalysisRow> = {}): AnalysisRow {
     analysis: SAMPLE_ANALYSIS.analysis,
     deterministic: SAMPLE_ANALYSIS.deterministic,
     createdAt: new Date("2026-12-12T09:00:00.000Z"),
+    latencyMs: null,
+    attempts: null,
+    inputTokens: null,
+    outputTokens: null,
+    shareToken: null,
     ...overrides,
   };
 }

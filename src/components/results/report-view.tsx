@@ -5,6 +5,7 @@ import { Printer, Trash2, X } from "lucide-react";
 import type { HistoryEntry } from "@/lib/analyzer/types";
 import { useAnalysis } from "@/context/AnalysisContext";
 import { formatDate } from "@/lib/client/format";
+import { ReportActions } from "@/components/results/report-actions";
 import { ScorePanel } from "@/components/results/score-panel";
 import { TelemetryStrip } from "@/components/results/telemetry-strip";
 import { SkimPanel } from "@/components/results/skim-panel";
@@ -107,7 +108,10 @@ export function ReportView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+          {isServer && !entry.isSample ? (
+            <ReportActions reportId={entry.id} />
+          ) : null}
           <button
             type="button"
             onClick={() => window.print()}

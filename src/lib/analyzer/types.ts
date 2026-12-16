@@ -166,6 +166,17 @@ export type AnalyzeResponse = {
 };
 
 /**
+ * Operational metadata for the model call. Numbers only — used by the internal
+ * `/ops` dashboard and never exposed to the report UI.
+ */
+export type AnalysisTelemetry = {
+  latencyMs: number | null;
+  attempts: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+};
+
+/**
  * Browser-persisted variant of a report. The uploaded file name is dropped
  * before anything reaches localStorage; derived evidence quotes are kept.
  */

@@ -1,16 +1,34 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useAnalysis } from "@/context/AnalysisContext";
 import { ResultsHeader } from "@/components/results/results-header";
-import { HistoryBar } from "@/components/results/history-bar";
 import { ReportView } from "@/components/results/report-view";
-import { CompareView } from "@/components/results/compare-view";
+import { ScoreTrend } from "@/components/results/score-trend";
 import {
   EmptyState,
   ResultsSkeleton,
   StorageErrorState,
 } from "@/components/results/states";
+
+// Compare and history are only needed once a report exists, and compare is
+// behind a toggle. Splitting them keeps the first report's JS smaller.
+const HistoryBar = dynamic(
+  () =>
+    import("@/components/results/history-bar").then((module) => ({
+      default: module.HistoryBar,
+    })),
+  { ssr: false },
+);
+
+const CompareView = dynamic(
+  () =>
+    import("@/components/results/compare-view").then((module) => ({
+      default: module.CompareView,
+    })),
+  { ssr: false },
+);
 
 export function ResultsClient() {
   const {
@@ -68,6 +86,10 @@ export function ResultsClient() {
               onToggleCompare={() => setComparing((value) => !value)}
             />
           </div>
+
+          {!comparing ? (
+            <ScoreTrend entries={entries} activeId={activeId} />
+          ) : null}
 
           {comparing ? (
             <div className="py-8 md:py-10">
