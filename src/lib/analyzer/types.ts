@@ -1,3 +1,6 @@
+import { MOCK_QUESTION_CATEGORIES } from "@/lib/constants";
+import type { ProviderId } from "./providers/types";
+
 export type FileType = "pdf" | "docx";
 
 export type AnalyzeFields = {
@@ -65,6 +68,20 @@ export type DeterministicTelemetry = {
   clichesFound: string[];
   repeatedStarterVerbs: RepeatedStarterVerb[];
   jdKeywordBaseline: JdKeywordBaseline;
+};
+
+export type MockQuestionCategory = (typeof MOCK_QUESTION_CATEGORIES)[number];
+
+/**
+ * One interviewer question derived from the resume. `anchor` is a verbatim
+ * quote from the resume for depth/metric/scope questions; for a `gap` question
+ * it names the missing job-description requirement instead.
+ */
+export type MockQuestion = {
+  question: string;
+  category: MockQuestionCategory;
+  anchor: string;
+  why: string;
 };
 
 export type RubricScores = {
@@ -144,6 +161,18 @@ export type AnalysisPayload = {
   missing: MissingGap[];
   bulletRewrites: BulletRewrite[];
   atsChecklist: AtsChecklistItem[];
+  /**
+   * Optional because reports saved before this field existed are still stored
+   * as-is. The model contract requires it; readers must default to an empty
+   * array rather than assume presence.
+   */
+  mockQuestions?: MockQuestion[];
+  /**
+   * Server-owned annotation, never produced by the model. Records how many
+   * generated questions were removed because the anchor could not be verified
+   * against the document text.
+   */
+  questionMeta?: { dropped: number };
 };
 
 export type AnalyzeMeta = {
@@ -166,6 +195,21 @@ export type AnalyzeResponse = {
 };
 
 /**
+ * Operational metadata for the model call. Numbers only — used by the internal
+ * `/ops` dashboard and never exposed to the report UI.
+ */
+export type AnalysisTelemetry = {
+  latencyMs: number | null;
+  attempts: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  /** Questions discarded by the verbatim-anchor repair pass. Logged, not stored. */
+  questionsDropped: number;
+  /** Which provider produced the report (`google` or the configured fallback). */
+  provider: ProviderId;
+};
+
+/**
  * Browser-persisted variant of a report. The uploaded file name is dropped
  * before anything reaches localStorage; derived evidence quotes are kept.
  */
@@ -185,6 +229,7 @@ export type ApiErrorCode =
   | "QUOTA_EXCEEDED"
   | "UNAUTHENTICATED"
   | "ANALYSIS_FAILED"
+  | "SERVICE_BUSY"
   | "INTERNAL_ERROR";
 
 export type ApiErrorBody = {

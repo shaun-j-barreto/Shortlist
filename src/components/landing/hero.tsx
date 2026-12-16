@@ -1,4 +1,4 @@
-import { AnalyzeResumeButton } from "@/components/ui/resumeModal/analyze-resume-button";
+import { PrimaryCta } from "@/components/dashboard/primary-cta";
 import { KeyboardShortcuts } from "@/components/landing/keyboard-shortcuts";
 import { ResumeXray } from "@/components/landing/resume-xray";
 import { SampleAuditButton } from "@/components/landing/sample-audit-button";
@@ -46,7 +46,7 @@ export function Hero() {
             </p>
 
             <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <AnalyzeResumeButton />
+              <PrimaryCta />
               <SampleAuditButton />
             </div>
 

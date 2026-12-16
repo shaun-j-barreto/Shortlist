@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { SKILL_DISTRIBUTION_CATEGORIES } from "@/lib/constants";
+import {
+  MAX_MOCK_QUESTIONS,
+  MIN_MOCK_QUESTIONS,
+  MOCK_QUESTION_CATEGORIES,
+  SKILL_DISTRIBUTION_CATEGORIES,
+} from "@/lib/constants";
 import type { AnalysisPayload, SkillDistributionCategory } from "./types";
 
 const plainText = (max: number) => z.string().trim().min(1).max(max);
@@ -116,6 +121,15 @@ export const atsChecklistItemSchema = z
   })
   .strict();
 
+export const mockQuestionSchema = z
+  .object({
+    question: plainText(240),
+    category: z.enum(MOCK_QUESTION_CATEGORIES),
+    anchor: plainText(400),
+    why: plainText(180),
+  })
+  .strict();
+
 export const analysisPayloadSchema = z
   .object({
     rubricScores: rubricScoresSchema,
@@ -130,6 +144,10 @@ export const analysisPayloadSchema = z
     missing: z.array(missingGapSchema).min(2).max(8),
     bulletRewrites: z.array(bulletRewriteSchema).min(3).max(6),
     atsChecklist: z.array(atsChecklistItemSchema).min(4).max(12),
+    mockQuestions: z
+      .array(mockQuestionSchema)
+      .min(MIN_MOCK_QUESTIONS)
+      .max(MAX_MOCK_QUESTIONS),
   })
   .strict();
 
@@ -271,6 +289,29 @@ export const geminiResponseJsonSchema = geminiObject(
         ["item", "status"],
       ),
     },
+    mockQuestions: {
+      type: "array",
+      items: geminiObject(
+        {
+          question: { type: "string" },
+          category: {
+            type: "string",
+            enum: [
+              "metric",
+              "mechanism",
+              "scope",
+              "depth",
+              "timeline",
+              "seniority",
+              "gap",
+            ],
+          },
+          anchor: { type: "string" },
+          why: { type: "string" },
+        },
+        ["question", "category", "anchor", "why"],
+      ),
+    },
   },
   [
     "rubricScores",
@@ -283,5 +324,6 @@ export const geminiResponseJsonSchema = geminiObject(
     "missing",
     "bulletRewrites",
     "atsChecklist",
+    "mockQuestions",
   ],
 );

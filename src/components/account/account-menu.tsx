@@ -34,8 +34,8 @@ export function AccountMenu() {
 
   return (
     <Link
-      href="/account"
-      aria-label={`Account — ${data.user.name}`}
+      href="/dashboard"
+      aria-label={`Workspace — ${data.user.name}`}
       className="inline-flex items-center gap-2 border border-hairline bg-surface px-1.5 py-1 transition-colors hover:border-ink"
     >
       {data.user.image ? (

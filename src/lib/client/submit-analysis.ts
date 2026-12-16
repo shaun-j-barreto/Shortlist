@@ -24,6 +24,7 @@ const ERROR_CODES: readonly ApiErrorCode[] = [
   "QUOTA_EXCEEDED",
   "UNAUTHENTICATED",
   "ANALYSIS_FAILED",
+  "SERVICE_BUSY",
   "INTERNAL_ERROR",
 ];
 

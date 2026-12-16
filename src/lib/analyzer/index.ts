@@ -4,17 +4,17 @@ import {
 } from "./schema";
 import { computeDeterministic } from "./deterministic";
 import { extractResume } from "./extract";
-import { generateAnalysis } from "./gemini";
+import { generateAnalysis, type GenerateOptions } from "./gemini";
 import { logEvent } from "./log";
 import {
   computeScore,
   normalizeSkillDistribution,
 } from "./scoring";
 import type {
+  AnalysisPayload,
+  AnalysisTelemetry,
   AnalyzeInput,
   AnalyzeResponse,
-  AnalysisPayload,
-  DeterministicTelemetry,
 } from "./types";
 
 function normalizeAnalysis(
@@ -28,12 +28,13 @@ function normalizeAnalysis(
 
 export type AnalysisResult = {
   response: AnalyzeResponse;
-  deterministic: DeterministicTelemetry;
+  telemetry: AnalysisTelemetry;
 };
 
 export async function analyzeResume(
   input: AnalyzeInput,
-): Promise<AnalyzeResponse> {
+  options: GenerateOptions = {},
+): Promise<AnalysisResult> {
   const extracted = await extractResume(input);
   const deterministic = computeDeterministic({
     text: extracted.text,
@@ -41,41 +42,69 @@ export async function analyzeResume(
     jobDescription: input.jobDescription,
   });
 
-  const rawAnalysis = await generateAnalysis({
-    input,
-    extracted,
+  const startedAt = Date.now();
+  const generated = await generateAnalysis(
+    {
+      input,
+      extracted,
+      deterministic,
+    },
+    options,
+  );
+  const latencyMs = Date.now() - startedAt;
+
+  const parsed = analysisPayloadSchema.parse(generated.payload);
+  const analysis: AnalysisPayload = {
+    ...normalizeAnalysis(parsed),
+    // Server-owned: how many questions the repair pass removed.
+    questionMeta: { dropped: generated.questionsDropped },
+  };
+  const hasJobDescription = input.jobDescription.trim().length > 0;
+  const score = computeScore(analysis.rubricScores, {
+    hasJobDescription,
     deterministic,
   });
 
-  const parsed = analysisPayloadSchema.parse(rawAnalysis);
-  const analysis = normalizeAnalysis(parsed);
-  const score = computeScore(analysis.rubricScores, {
-    hasJobDescription: input.jobDescription.trim().length > 0,
-    deterministic,
-  });
+  const telemetry: AnalysisTelemetry = {
+    latencyMs,
+    attempts: generated.attempts,
+    inputTokens: generated.inputTokens,
+    outputTokens: generated.outputTokens,
+    questionsDropped: generated.questionsDropped,
+    provider: generated.provider,
+  };
 
   logEvent("analysis_completed", {
     fileType: extracted.fileType,
     pageCount: extracted.pageCount,
     wordCount: deterministic.wordCount,
-    hasJobDescription: input.jobDescription.trim().length > 0,
+    hasJobDescription,
     score,
+    latencyMs,
+    attempts: telemetry.attempts,
+    inputTokens: telemetry.inputTokens,
+    outputTokens: telemetry.outputTokens,
+    questionsDropped: telemetry.questionsDropped,
+    provider: telemetry.provider,
   });
 
   return {
-    meta: {
-      role: input.role,
-      experience: input.experience,
-      domain: input.domain,
-      targetCompany: input.targetCompany,
-      hasJobDescription: input.jobDescription.trim().length > 0,
-      fileName: input.file.fileName,
-      fileType: extracted.fileType,
-      analyzedAt: new Date().toISOString(),
-      cached: false,
+    response: {
+      meta: {
+        role: input.role,
+        experience: input.experience,
+        domain: input.domain,
+        targetCompany: input.targetCompany,
+        hasJobDescription,
+        fileName: input.file.fileName,
+        fileType: extracted.fileType,
+        analyzedAt: new Date().toISOString(),
+        cached: false,
+      },
+      deterministic,
+      analysis,
+      score,
     },
-    deterministic,
-    analysis,
-    score,
+    telemetry,
   };
 }

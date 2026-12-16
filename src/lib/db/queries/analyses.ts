@@ -1,14 +1,30 @@
-import { and, desc, eq, notInArray } from "drizzle-orm";
+import { and, desc, eq, isNotNull, notInArray } from "drizzle-orm";
 import { ANALYSIS_RETENTION_LIMIT } from "@/lib/constants";
 import { getDb } from "@/lib/db";
 import { analyses } from "@/lib/db/schema";
 import type {
+  AnalysisTelemetry,
   AnalyzeInput,
   AnalyzeResponse,
+  FileType,
   HistoryEntry,
 } from "@/lib/analyzer/types";
 
 type AnalysisRow = typeof analyses.$inferSelect;
+
+/**
+ * Slim projection for the dashboard sidebar. Deliberately excludes the analysis
+ * and telemetry JSONB: a layout should not ship every report body to render a
+ * list of titles.
+ */
+export type AnalysisSummary = {
+  id: string;
+  label: string;
+  role: string;
+  score: number;
+  fileType: FileType;
+  createdAt: string;
+};
 
 export type SaveAnalysisInput = {
   userId: string;
@@ -16,6 +32,7 @@ export type SaveAnalysisInput = {
   response: AnalyzeResponse;
   label: string;
   contentHash: string;
+  telemetry?: AnalysisTelemetry;
 };
 
 export function buildReportLabel(role: string, targetCompany: string): string {
@@ -61,10 +78,17 @@ export async function saveAnalysis({
   response,
   label,
   contentHash,
+  telemetry,
 }: SaveAnalysisInput): Promise<string> {
   const db = getDb();
   const id = crypto.randomUUID();
   const now = new Date();
+  const ops = {
+    latencyMs: telemetry?.latencyMs ?? null,
+    attempts: telemetry?.attempts ?? null,
+    inputTokens: telemetry?.inputTokens ?? null,
+    outputTokens: telemetry?.outputTokens ?? null,
+  };
 
   const values = {
     id,
@@ -81,6 +105,7 @@ export async function saveAnalysis({
     analysis: response.analysis,
     deterministic: response.deterministic,
     createdAt: now,
+    ...ops,
   };
 
   const upsert = db
@@ -100,6 +125,7 @@ export async function saveAnalysis({
         analysis: values.analysis,
         deterministic: values.deterministic,
         createdAt: now,
+        ...ops,
       },
     })
     .returning({ id: analyses.id });
@@ -140,6 +166,29 @@ export async function getAnalysisForUser(
   return row ? toHistoryEntry(row) : null;
 }
 
+/**
+ * Durable deduplication. A repeat submission of the same file and metadata
+ * returns the stored report instead of paying for a second model call, so the
+ * `analyses_user_hash_unique` index is the cache — it survives deploys and
+ * spans every serverless instance.
+ */
+export async function getAnalysisByHash(
+  userId: string,
+  contentHash: string,
+): Promise<HistoryEntry | null> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(analyses)
+    .where(
+      and(eq(analyses.userId, userId), eq(analyses.contentHash, contentHash)),
+    )
+    .limit(1);
+
+  const row = rows[0];
+  return row ? toHistoryEntry(row) : null;
+}
+
 export async function getRecentAnalyses(
   userId: string,
   limit = ANALYSIS_RETENTION_LIMIT,
@@ -153,6 +202,51 @@ export async function getRecentAnalyses(
     .limit(limit);
 
   return rows.map(toHistoryEntry);
+}
+
+/**
+ * Projects an already-loaded report into a sidebar row, so a page that needs
+ * both the report body and the history does not have to query twice.
+ */
+export function toAnalysisSummary(entry: HistoryEntry): AnalysisSummary {
+  return {
+    id: entry.id,
+    label: entry.label,
+    role: entry.data.meta.role,
+    score: entry.data.score,
+    fileType: entry.data.meta.fileType,
+    createdAt: entry.savedAt,
+  };
+}
+
+/** Sidebar projection: titles, scores, and dates only. */
+export async function getAnalysisSummaries(
+  userId: string,
+  limit = ANALYSIS_RETENTION_LIMIT,
+): Promise<AnalysisSummary[]> {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: analyses.id,
+      label: analyses.label,
+      role: analyses.role,
+      score: analyses.score,
+      fileType: analyses.fileType,
+      createdAt: analyses.createdAt,
+    })
+    .from(analyses)
+    .where(eq(analyses.userId, userId))
+    .orderBy(desc(analyses.createdAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    id: row.id,
+    label: row.label,
+    role: row.role,
+    score: row.score,
+    fileType: row.fileType,
+    createdAt: row.createdAt.toISOString(),
+  }));
 }
 
 export async function deleteAnalysis(
@@ -171,4 +265,58 @@ export async function deleteAnalysis(
 export async function deleteAllAnalyses(userId: string): Promise<void> {
   const db = getDb();
   await db.delete(analyses).where(eq(analyses.userId, userId));
+}
+
+/**
+ * Share links are opt-in per report. The token is random and opaque; the
+ * report is never reachable by id alone.
+ */
+export async function setShareToken(
+  userId: string,
+  reportId: string,
+  token: string,
+): Promise<boolean> {
+  const db = getDb();
+  const updated = await db
+    .update(analyses)
+    .set({ shareToken: token })
+    .where(and(eq(analyses.id, reportId), eq(analyses.userId, userId)))
+    .returning({ id: analyses.id });
+
+  return updated.length > 0;
+}
+
+export async function clearShareToken(
+  userId: string,
+  reportId: string,
+): Promise<boolean> {
+  const db = getDb();
+  const updated = await db
+    .update(analyses)
+    .set({ shareToken: null })
+    .where(
+      and(
+        eq(analyses.id, reportId),
+        eq(analyses.userId, userId),
+        isNotNull(analyses.shareToken),
+      ),
+    )
+    .returning({ id: analyses.id });
+
+  return updated.length > 0;
+}
+
+/** Public lookup for `/s/[token]`. No user scope: the token is the capability. */
+export async function getAnalysisByShareToken(
+  token: string,
+): Promise<HistoryEntry | null> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(analyses)
+    .where(eq(analyses.shareToken, token))
+    .limit(1);
+
+  const row = rows[0];
+  return row ? toHistoryEntry(row) : null;
 }

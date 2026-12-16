@@ -20,7 +20,7 @@ type LoginPageProps = {
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
-  const next = safeNextPath(params.next);
+  const next = safeNextPath(params.next ?? "/dashboard");
   const session = await getSession();
 
   if (session) {

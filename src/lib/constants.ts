@@ -1,6 +1,9 @@
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 export const MAX_FILE_SIZE_MB = MAX_FILE_SIZE_BYTES / (1024 * 1024);
 
+/** Declared inflation ceiling for DOCX, checked before zip inflation begins. */
+export const MAX_DOCX_UNCOMPRESSED_BYTES = 40 * 1024 * 1024;
+
 export const MAX_JOB_DESCRIPTION_CHARS = 12_000;
 export const MAX_ROLE_CHARS = 200;
 export const MAX_EXPERIENCE_CHARS = 120;
@@ -18,14 +21,12 @@ export const DOCX_MIME =
 
 export const ACCEPTED_MIME_TYPES = [PDF_MIME, DOCX_MIME] as const;
 
-export const CACHE_MAX_ENTRIES = 50;
-export const CACHE_TTL_MS = 30 * 60 * 1000;
-
 export const RATE_LIMIT_MAX_REQUESTS = 10;
 export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
-/** Reports kept per signed-in user. Older rows are pruned on every insert. */
-export const ANALYSIS_RETENTION_LIMIT = 3;
+/** Reports kept per signed-in user. Matches the monthly quota so the history
+ * sidebar stays useful for a full period. */
+export const ANALYSIS_RETENTION_LIMIT = 10;
 
 /** Completed analyses allowed per user per calendar month (UTC). */
 export const MONTHLY_ANALYSIS_QUOTA = 10;
@@ -52,3 +53,25 @@ export const SKILL_DISTRIBUTION_CATEGORIES = [
   "Domain",
   "Certifications",
 ] as const;
+
+/**
+ * The kinds of ambiguity an interviewer probes. Each category answers "what is
+ * unclear here?", which is what makes the questions useful rather than generic.
+ */
+export const MOCK_QUESTION_CATEGORIES = [
+  "metric",
+  "mechanism",
+  "scope",
+  "depth",
+  "timeline",
+  "seniority",
+  "gap",
+] as const;
+
+/**
+ * The model is told to aim for a target computed from the resume's substance
+ * (see `questionTarget`). These are the absolute schema bounds: a thin resume
+ * must never fail validation for producing fewer questions.
+ */
+export const MIN_MOCK_QUESTIONS = 4;
+export const MAX_MOCK_QUESTIONS = 20;

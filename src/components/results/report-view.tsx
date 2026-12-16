@@ -5,6 +5,7 @@ import { Printer, Trash2, X } from "lucide-react";
 import type { HistoryEntry } from "@/lib/analyzer/types";
 import { useAnalysis } from "@/context/AnalysisContext";
 import { formatDate } from "@/lib/client/format";
+import { ReportActions } from "@/components/results/report-actions";
 import { ScorePanel } from "@/components/results/score-panel";
 import { TelemetryStrip } from "@/components/results/telemetry-strip";
 import { SkimPanel } from "@/components/results/skim-panel";
@@ -12,6 +13,8 @@ import { StrengthsPanel, GapsPanel } from "@/components/results/evidence-panels"
 import { RewritesPanel } from "@/components/results/rewrites-panel";
 import { AtsPanel } from "@/components/results/ats-panel";
 import { KeywordPanel } from "@/components/results/keyword-panel";
+import { InterviewPanel } from "@/components/results/interview-panel";
+import { EvidenceMap } from "@/components/results/evidence-map";
 import { SkillsPanel } from "@/components/results/skills-panel";
 
 type ReportViewProps = {
@@ -107,7 +110,10 @@ export function ReportView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 print:hidden">
+        <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+          {isServer && !entry.isSample ? (
+            <ReportActions reportId={entry.id} />
+          ) : null}
           <button
             type="button"
             onClick={() => window.print()}
@@ -184,6 +190,14 @@ export function ReportView({
 
       <div className="mt-3">
         <SkillsPanel data={entry.data} />
+      </div>
+
+      <div className="mt-3">
+        <EvidenceMap data={entry.data} />
+      </div>
+
+      <div className="mt-3">
+        <InterviewPanel data={entry.data} />
       </div>
 
       <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">

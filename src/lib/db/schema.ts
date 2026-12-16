@@ -127,6 +127,14 @@ export const analyses = pgTable(
       .$type<DeterministicTelemetry>()
       .notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    // Operational telemetry for the internal /ops dashboard. Numbers only:
+    // no file contents, file names, or model output are ever stored here.
+    latencyMs: integer("latency_ms"),
+    attempts: integer("attempts"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    // Phase 5 share links. Nullable: most reports are never shared.
+    shareToken: text("share_token").unique(),
   },
   (table) => [
     uniqueIndex("analyses_user_hash_unique").on(
@@ -140,6 +148,12 @@ export const analyses = pgTable(
 /**
  * Monthly quota counter. Kept separate from `analyses` because reports are
  * pruned to three while quota usage must survive pruning for the month.
+ *
+ * `count` is settled usage; `reserved` is in-flight work. A reservation is
+ * claimed atomically before the model call and settled afterwards, so two
+ * concurrent requests can never both spend the last unit. `reservedAt` lets a
+ * reservation orphaned by a killed request expire instead of locking the user
+ * out (see `reserveUsage`).
  */
 export const usageCounters = pgTable(
   "usage_counters",
@@ -149,8 +163,49 @@ export const usageCounters = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     period: text("period").notNull(),
     count: integer("count").notNull().default(0),
+    reserved: integer("reserved").notNull().default(0),
+    reservedAt: timestamp("reserved_at"),
   },
   (table) => [primaryKey({ columns: [table.userId, table.period] })],
+);
+
+/**
+ * Durable burst limiter. The previous in-memory window was per server instance
+ * and therefore did nothing on serverless; this survives cold starts.
+ *
+ * Fixed window rather than sliding: one row per user per window, occasionally
+ * allowed to burst at a boundary, which is an acceptable trade for a limiter
+ * that actually persists.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    bucket: integer("bucket").notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.bucket] })],
+);
+
+/**
+ * Daily counters for events that are not rows anywhere else: dedupe hits,
+ * quota rejections, rate-limit rejections, and validation failures.
+ *
+ * Deliberately has no user foreign key. These are system-level tallies that
+ * must survive account deletion, and they carry no identity at all — just an
+ * event name and a UTC day.
+ */
+export const opsEvents = pgTable(
+  "ops_events",
+  {
+    event: text("event").notNull(),
+    day: text("day").notNull(),
+    count: integer("count").notNull().default(0),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.event, table.day] })],
 );
 
 export const userRelations = relations(user, ({ many }) => ({
@@ -158,6 +213,7 @@ export const userRelations = relations(user, ({ many }) => ({
   accounts: many(account),
   analyses: many(analyses),
   usageCounters: many(usageCounters),
+  rateLimits: many(rateLimits),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -184,6 +240,13 @@ export const analysesRelations = relations(analyses, ({ one }) => ({
 export const usageCountersRelations = relations(usageCounters, ({ one }) => ({
   user: one(user, {
     fields: [usageCounters.userId],
+    references: [user.id],
+  }),
+}));
+
+export const rateLimitsRelations = relations(rateLimits, ({ one }) => ({
+  user: one(user, {
+    fields: [rateLimits.userId],
     references: [user.id],
   }),
 }));

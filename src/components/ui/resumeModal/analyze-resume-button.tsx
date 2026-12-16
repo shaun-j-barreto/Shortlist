@@ -40,7 +40,10 @@ export function AnalyzeResumeButton({
     if (isPending) return;
 
     if (!session) {
-      const next = pathname && pathname.length > 0 ? pathname : "/";
+      // Signing in comes first; the dashboard is where analysis happens.
+      const next = pathname && pathname.startsWith("/dashboard")
+        ? pathname
+        : "/dashboard";
       router.push(`/login?next=${encodeURIComponent(next)}`);
       return;
     }

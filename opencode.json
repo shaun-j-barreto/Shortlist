@@ -10,7 +10,15 @@
       "models": {
         "deepseek-flash-free": {
           "modelID": "deepseek/deepseek-v4.1-flash-1017-free",
-          "name": "DeepSeek V4.1 Flash (Free)",
+          "name": "DeepSeek V4.1 Flash 1017 (Free)",
+          "limit": {
+            "context": 1048576,
+            "output": 393216
+          }
+        },
+        "deepseek-flash-1214-free": {
+          "modelID": "deepseek/deepseek-v4.1-flash-1214-free",
+          "name": "DeepSeek V4.1 Flash 1214 (Free)",
           "limit": {
             "context": 1048576,
             "output": 393216

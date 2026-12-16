@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AccountMenu } from "@/components/account/account-menu";
-import { AnalyzeResumeButton } from "@/components/ui/resumeModal/analyze-resume-button";
+import { PrimaryCta } from "@/components/dashboard/primary-cta";
 
 const navigation = [
   { href: "#method", label: "Method" },
@@ -44,7 +44,7 @@ export function SiteHeader() {
             PDF / DOCX · 5 MB
           </span>
           <AccountMenu />
-          <AnalyzeResumeButton variant="compact" />
+          <PrimaryCta variant="compact" />
         </div>
       </div>
     </header>

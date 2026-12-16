@@ -38,8 +38,21 @@ const PHONE_RE =
   /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{3,5}[\s.-]\d{3,5}(?:[\s.-]\d{2,4})?|\b\d{10}\b/;
 const LINKEDIN_RE = /linkedin\.com\/(?:in|pub)\//i;
 const GITHUB_RE = /github\.com\/[a-z0-9_.-]+/i;
-const METRIC_RE =
-  /\d|%|\$|₹|€|£|\b(?:ms|s|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|days?|weeks?|months?|years?|k|m|bn|million|billion|thousand|users?|customers?|clients?|requests?|records?|transactions?)\b/i;
+
+/**
+ * Quantification means a measurable outcome, not merely a digit. Four-digit
+ * years and version numbers are stripped first: "Migrated in 2023" and
+ * "Upgraded to React 18" carry no performance signal.
+ */
+const YEAR_RE = /\b(?:19|20)\d{2}\b/g;
+const VERSION_RE = /\bv?\d+\.\d+(?:\.\d+)*\b/gi;
+const QUANT_RE =
+  /(?:\d[\d,.]*\s*%|\$\s?\d|\d[\d,.]*\s*(?:k|m|bn|million|billion|thousand)\b|\b\d+(?:\.\d+)?\s*(?:ms|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|years?|users?|customers?|clients?|requests?|records?|transactions?|points?|tickets?|engineers?|teams?|people)\b)/i;
+
+function isQuantified(bullet: string): boolean {
+  const stripped = bullet.replace(YEAR_RE, " ").replace(VERSION_RE, " ");
+  return QUANT_RE.test(stripped);
+}
 
 const EXPERIENCE_HEADINGS = [
   /^(work\s+)?experience\b/i,
@@ -344,7 +357,7 @@ export function extractBullets(text: string): string[] {
 
 export function computeQuantificationRate(bullets: string[]): number {
   if (bullets.length === 0) return 0;
-  const quantified = bullets.filter((bullet) => METRIC_RE.test(bullet)).length;
+  const quantified = bullets.filter((bullet) => isQuantified(bullet)).length;
   return roundPercent((quantified / bullets.length) * 100);
 }
 

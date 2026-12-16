@@ -10,13 +10,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "eval": "tsx eval/run.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "probe:fallback": "tsx eval/probe-fallback.ts"
   },
   "dependencies": {
     "@google/genai": "^1.22.0",
     "@neondatabase/serverless": "^1.2.2",
+    "@sentry/nextjs": "^11.27.0",
     "better-auth": "^1.7.30",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
@@ -38,10 +42,13 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^5.1.2",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "15.3.5",
+    "jszip": "^3.10.1",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vite": "^7.3.8",
     "vitest": "^5.1.2"
