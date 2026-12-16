@@ -139,14 +139,7 @@ export const SAMPLE_ANALYSIS: AnalyzeResponse = {
       { name: "Certifications", value: 4 },
     ],
     jdKeywordMatrix: {
-      matched: [
-        "TypeScript",
-        "Node.js",
-        "React",
-        "AWS",
-        "PostgreSQL",
-        "Prometheus",
-      ],
+      matched: ["TypeScript", "Prometheus", "Observability", "Billing"],
       missingCritical: ["Kubernetes", "GraphQL", "OpenTelemetry"],
       missingNiceToHave: ["Terraform", "Go"],
       semanticMatches: [
@@ -278,6 +271,126 @@ export const SAMPLE_ANALYSIS: AnalyzeResponse = {
         item: "Education block includes dates",
         status: "warn",
         fix: "Add graduation years so the parser can order the section.",
+      },
+    ],
+    mockQuestions: [
+      {
+        question:
+          "You cut p95 latency 38% across 2.4M users. Measured against what baseline, and who owned the dashboard that showed it?",
+        category: "metric",
+        anchor: "cutting p95 latency 38% across 2.4M users",
+        why: "The resume states the improvement but not the baseline or the measurement owner.",
+      },
+      {
+        question:
+          "Incident detection went from 22 to 6 minutes. What counted as detection, and across how many incidents?",
+        category: "metric",
+        anchor:
+          "cut median incident detection time from 22 to 6 minutes",
+        why: "Two numbers without a denominator; the sample size determines whether this is signal.",
+      },
+      {
+        question:
+          "The dashboard reached 1,200 accounts. Out of how many eligible accounts, and what counted as active use?",
+        category: "metric",
+        anchor: "used by 1,200 accounts",
+        why: "Adoption without a base rate is hard to read as impact.",
+      },
+      {
+        question:
+          "What specifically produced the latency drop: query changes, caching, infrastructure, or traffic shape?",
+        category: "mechanism",
+        anchor: "cutting p95 latency 38% across 2.4M users",
+        why: "The outcome is stated but the mechanism is missing, which is the first thing an interviewer probes.",
+      },
+      {
+        question:
+          "Which classes of defect did the review rubric actually remove, and which ones were unaffected?",
+        category: "mechanism",
+        anchor:
+          "introduced a review rubric that reduced escaped defects 27%",
+        why: "A process change with a number but no mechanism invites a follow-up.",
+      },
+      {
+        question:
+          "Which part of the observability pipeline moved detection time — the instrumentation, the alert thresholds, or the aggregation?",
+        category: "depth",
+        anchor: "Built a Prometheus-based observability pipeline",
+        why: "Names the technology but not the design decision behind the result.",
+      },
+      {
+        question:
+          "In the monolith-to-services migration, what did you personally own versus the platform team?",
+        category: "scope",
+        anchor:
+          "Led migration of the billing platform from a Python monolith to TypeScript services",
+        why: "Leadership language on a multi-team migration needs a personal boundary.",
+      },
+      {
+        question:
+          "Were the six engineers direct reports, and who wrote the review rubric — you or the team?",
+        category: "scope",
+        anchor: "Mentored 6 engineers across 3 teams",
+        why: "Mentoring scope and authorship determine whether this is leadership or participation.",
+      },
+      {
+        question:
+          "For the usage dashboard, did you design the interaction model or implement it?",
+        category: "scope",
+        anchor: "Shipped a self-serve usage dashboard",
+        why: "Build versus design changes the seniority signal.",
+      },
+      {
+        question:
+          "How did you sequence a monolith-to-services migration without pausing releases?",
+        category: "depth",
+        anchor:
+          "Led migration of the billing platform from a Python monolith to TypeScript services",
+        why: "The hard part of a migration is the sequencing, and the resume omits it.",
+      },
+      {
+        question:
+          "Which release checks did you automate, and what did they catch in the first month?",
+        category: "depth",
+        anchor: "Automated release checks for the web platform",
+        why: "A vague automation claim needs a concrete artifact and a result.",
+      },
+      {
+        question:
+          "How long did the billing migration take, and how many phases did it run through?",
+        category: "timeline",
+        anchor:
+          "Led migration of the billing platform from a Python monolith to TypeScript services",
+        why: "No duration is given, so the scale of the work cannot be judged.",
+      },
+      {
+        question:
+          "Over what period did escaped defects fall 27%, and was the rubric the only change?",
+        category: "timeline",
+        anchor:
+          "introduced a review rubric that reduced escaped defects 27%",
+        why: "A rate change without a window or a control invites attribution questions.",
+      },
+      {
+        question:
+          "What influence did you have outside your own team — standards, hiring, or architecture review?",
+        category: "seniority",
+        anchor: "Mentored 6 engineers across 3 teams",
+        why: "The resume claims scope but not the cross-team influence a senior level implies.",
+      },
+      {
+        question:
+          "The role lists Kubernetes as a core requirement and your resume shows Docker but no cluster operations. How would you close that gap?",
+        category: "gap",
+        anchor: "Kubernetes",
+        why: "A stated requirement with no evidence is the first thing a screener discounts.",
+      },
+      {
+        question:
+          "GraphQL schema ownership is in the job description and the resume only shows REST. Have you designed a schema, or federated one?",
+        category: "gap",
+        anchor: "GraphQL",
+        why: "Distinguishes adjacent experience from no experience at all.",
       },
     ],
   },

@@ -13,6 +13,8 @@ import { StrengthsPanel, GapsPanel } from "@/components/results/evidence-panels"
 import { RewritesPanel } from "@/components/results/rewrites-panel";
 import { AtsPanel } from "@/components/results/ats-panel";
 import { KeywordPanel } from "@/components/results/keyword-panel";
+import { InterviewPanel } from "@/components/results/interview-panel";
+import { EvidenceMap } from "@/components/results/evidence-map";
 import { SkillsPanel } from "@/components/results/skills-panel";
 
 type ReportViewProps = {
@@ -188,6 +190,14 @@ export function ReportView({
 
       <div className="mt-3">
         <SkillsPanel data={entry.data} />
+      </div>
+
+      <div className="mt-3">
+        <EvidenceMap data={entry.data} />
+      </div>
+
+      <div className="mt-3">
+        <InterviewPanel data={entry.data} />
       </div>
 
       <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">

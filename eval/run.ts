@@ -20,16 +20,19 @@ type RunOptions = {
   dryRun: boolean;
   only: string | null;
   out: string | null;
+  fallback: boolean;
 };
 
 function parseArgs(argv: string[]): RunOptions {
   const only = argv.find((arg) => arg.startsWith("--only="));
   const out = argv.find((arg) => arg.startsWith("--out="));
+  const provider = argv.find((arg) => arg.startsWith("--provider="));
 
   return {
     dryRun: argv.includes("--dry-run"),
     only: only ? only.slice("--only=".length) : null,
     out: out ? out.slice("--out=".length) : null,
+    fallback: provider === "--provider=fallback",
   };
 }
 
@@ -82,12 +85,17 @@ async function dryRun(fixture: EvalFixture): Promise<Row> {
   };
 }
 
-async function liveRun(fixture: EvalFixture): Promise<Row> {
+async function liveRun(
+  fixture: EvalFixture,
+  options: RunOptions,
+): Promise<Row> {
   const input = await toAnalyzeInput(fixture);
   const startedAt = Date.now();
 
   try {
-    const { response, telemetry } = await analyzeResume(input);
+    const { response, telemetry } = await analyzeResume(input, {
+      fallbackOnly: options.fallback,
+    });
     const { evaluateResponse } = await import("./lib");
 
     return {
@@ -119,6 +127,7 @@ function writeResults(rows: Row[], options: RunOptions): string {
 
   const payload = {
     mode: options.dryRun ? "dry-run" : "live",
+    provider: options.fallback ? "fallback" : "primary",
     generatedAt: new Date().toISOString(),
     fixtures: rows.map((row) => ({
       id: row.fixture.id,
@@ -177,20 +186,30 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (!options.dryRun && !process.env.GEMINI_API_KEY) {
-    console.error(
-      "GEMINI_API_KEY is not set. Run `npm run eval -- --dry-run` for the offline check.",
-    );
-    process.exitCode = 1;
-    return;
+  if (!options.dryRun) {
+    if (options.fallback && !process.env.TOKENROUTER_API_KEY) {
+      console.error(
+        "TOKENROUTER_API_KEY is not set, so --provider=fallback cannot run.",
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    if (!options.fallback && !process.env.GEMINI_API_KEY) {
+      console.error(
+        "GEMINI_API_KEY is not set. Run `npm run eval -- --dry-run` for the offline check.",
+      );
+      process.exitCode = 1;
+      return;
+    }
   }
 
   console.log(
-    `\n${options.dryRun ? "Dry run" : "Live eval"} · ${selected.length} fixtures · concurrency ${CONCURRENCY}\n`,
+    `\n${options.dryRun ? "Dry run" : options.fallback ? "Live eval (fallback provider)" : "Live eval"} · ${selected.length} fixtures · concurrency ${CONCURRENCY}\n`,
   );
 
   const rows = await mapConcurrent(selected, CONCURRENCY, (fixture) =>
-    options.dryRun ? dryRun(fixture) : liveRun(fixture),
+    options.dryRun ? dryRun(fixture) : liveRun(fixture, options),
   );
 
   for (const row of rows) {

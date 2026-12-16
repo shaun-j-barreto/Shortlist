@@ -4,7 +4,7 @@ import {
 } from "./schema";
 import { computeDeterministic } from "./deterministic";
 import { extractResume } from "./extract";
-import { generateAnalysis } from "./gemini";
+import { generateAnalysis, type GenerateOptions } from "./gemini";
 import { logEvent } from "./log";
 import {
   computeScore,
@@ -33,6 +33,7 @@ export type AnalysisResult = {
 
 export async function analyzeResume(
   input: AnalyzeInput,
+  options: GenerateOptions = {},
 ): Promise<AnalysisResult> {
   const extracted = await extractResume(input);
   const deterministic = computeDeterministic({
@@ -42,15 +43,22 @@ export async function analyzeResume(
   });
 
   const startedAt = Date.now();
-  const generated = await generateAnalysis({
-    input,
-    extracted,
-    deterministic,
-  });
+  const generated = await generateAnalysis(
+    {
+      input,
+      extracted,
+      deterministic,
+    },
+    options,
+  );
   const latencyMs = Date.now() - startedAt;
 
   const parsed = analysisPayloadSchema.parse(generated.payload);
-  const analysis = normalizeAnalysis(parsed);
+  const analysis: AnalysisPayload = {
+    ...normalizeAnalysis(parsed),
+    // Server-owned: how many questions the repair pass removed.
+    questionMeta: { dropped: generated.questionsDropped },
+  };
   const hasJobDescription = input.jobDescription.trim().length > 0;
   const score = computeScore(analysis.rubricScores, {
     hasJobDescription,
@@ -62,6 +70,8 @@ export async function analyzeResume(
     attempts: generated.attempts,
     inputTokens: generated.inputTokens,
     outputTokens: generated.outputTokens,
+    questionsDropped: generated.questionsDropped,
+    provider: generated.provider,
   };
 
   logEvent("analysis_completed", {
@@ -74,6 +84,8 @@ export async function analyzeResume(
     attempts: telemetry.attempts,
     inputTokens: telemetry.inputTokens,
     outputTokens: telemetry.outputTokens,
+    questionsDropped: telemetry.questionsDropped,
+    provider: telemetry.provider,
   });
 
   return {

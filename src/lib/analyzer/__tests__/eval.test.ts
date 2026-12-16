@@ -105,6 +105,34 @@ function baseResponse(overrides: Partial<AnalyzeResponse> = {}): AnalyzeResponse
         },
       ],
       atsChecklist: [{ item: "Email present", status: "pass" }],
+      mockQuestions: [
+        {
+          question:
+            "You cut p95 write latency 42%. How was that measured before and after?",
+          category: "metric",
+          anchor: "cutting p95 write latency 42% across 12M daily transactions.",
+          why: "Tests whether the metric can be defended.",
+        },
+        {
+          question: "What did you own personally in this migration?",
+          category: "scope",
+          anchor: "Mentored 7 engineers; 3 were promoted within 18 months.",
+          why: "Separates own work from the team's.",
+        },
+        {
+          question: "The role requires gRPC and the resume shows none. How would you ramp up?",
+          category: "gap",
+          anchor: "grpc",
+          why: "Checks honesty about a missing requirement.",
+        },
+        {
+          question:
+            "What specifically cut the fraud-review queue depth by 35%?",
+          category: "mechanism",
+          anchor: "Reduced the fraud-review queue depth 35%",
+          why: "States the outcome without the mechanism.",
+        },
+      ],
     },
     ...overrides,
   };
@@ -213,6 +241,54 @@ describe("evaluateResponse", () => {
     );
 
     expect(problems.join(" ")).toContain("strengths[0].quote is not verbatim");
+  });
+
+  it("catches a paraphrased question anchor", () => {
+    const response = baseResponse();
+    response.analysis.mockQuestions = [
+      {
+        question: "How was the 42% measured?",
+        category: "metric",
+        anchor: "reduced latency by 42 percent",
+        why: "Probes measurement rigour.",
+      },
+    ];
+
+    const problems = evaluateResponse(
+      fixtureById("senior-backend-strong"),
+      response,
+    );
+
+    expect(problems.join(" ")).toContain(
+      "mockQuestions[0].anchor is not verbatim",
+    );
+  });
+
+  it("rejects a gap question that names a requirement the candidate has", () => {
+    const response = baseResponse();
+    response.analysis.jdKeywordMatrix = {
+      matched: ["typescript"],
+      missingCritical: ["kubernetes"],
+      missingNiceToHave: [],
+      semanticMatches: [],
+    };
+    response.analysis.mockQuestions = [
+      {
+        question: "How strong is your TypeScript?",
+        category: "gap",
+        anchor: "typescript",
+        why: "Probes a gap that is not a gap.",
+      },
+    ];
+
+    const problems = evaluateResponse(
+      fixtureById("senior-backend-strong-jd"),
+      response,
+    );
+
+    expect(problems.join(" ")).toContain(
+      "mockQuestions[0].anchor is not a missing requirement",
+    );
   });
 
   it("requires a keyword matrix when the fixture has a job description", () => {

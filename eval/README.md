@@ -55,6 +55,13 @@ outside, so a regression in `gemini.ts` cannot hide behind a passing build:
   `original` (bracketed placeholders such as `[X%]` are allowed)
 - `jdKeywordMatrix` is present whenever a JD was supplied
 - `mustMention` / `mustNotContain` terms
+- every interview question anchor is verbatim, every `gap` question names a
+  genuinely missing requirement, and no two questions are duplicates
+- the question count stays inside the 4–20 schema bounds
+
+The runtime drops an unverifiable question instead of failing the report; this
+harness sees the post-repair payload, so a rising drop rate shows up as a lower
+count rather than as a crash.
 
 ## Adding a fixture
 

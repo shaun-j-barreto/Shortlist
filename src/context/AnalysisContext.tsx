@@ -136,11 +136,11 @@ export function AnalysisProvider({
         return;
       }
 
-      if (typeof window !== "undefined") {
-        window.history.replaceState(null, "", `/reports/${id}`);
-      }
+      // The dashboard shell renders the history sidebar on the server, so a
+      // URL push is what keeps the active row in sync with this selection.
+      router.push(`/reports/${id}`, { scroll: false });
     },
-    [mode],
+    [mode, router],
   );
 
   const deleteEntry = useCallback(
@@ -161,9 +161,9 @@ export function AnalysisProvider({
             setActiveId(nextActive);
 
             if (nextActive) {
-              window.history.replaceState(null, "", `/reports/${nextActive}`);
+              router.replace(`/reports/${nextActive}`);
             } else {
-              router.replace("/account");
+              router.replace("/dashboard");
             }
           } catch {
             setStorageError(true);
@@ -190,7 +190,7 @@ export function AnalysisProvider({
           if (!response.ok) throw new Error("clear failed");
           setEntries([]);
           setActiveId(null);
-          router.replace("/account");
+          router.replace("/dashboard");
         } catch {
           setStorageError(true);
         }

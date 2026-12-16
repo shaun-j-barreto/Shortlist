@@ -1,3 +1,4 @@
+import { questionTarget } from "./question-target";
 import type {
   AnalyzeInput,
   DeterministicTelemetry,
@@ -26,7 +27,8 @@ Non-negotiable rules:
 7. "scoreJustification" must be a 2 to 3 sentence executive verdict in plain text.
 8. "skillDistribution" must contain exactly four categories: Technical, Soft, Domain, and Certifications. Values must reflect emphasis, not a flat split.
 9. When a job description is provided, populate "jdKeywordMatrix". When it is not provided, set "jdKeywordMatrix" to null.
-10. Return only JSON that matches the provided response schema. Do not wrap the JSON in code fences.`;
+10. "mockQuestions" is a clarification audit, not a quiz. First find every claim that needs clarifying: a number with no method, an outcome with no mechanism, team work phrased as personal, a technology named but never demonstrated, a timeline that is vague or implausible, a seniority claim with no evidence, or a requirement the resume never proves. Then write one question per ambiguity, using these categories: "metric" (how was it measured), "mechanism" (what changed to produce it), "scope" (what did you personally own), "depth" (how was it built or decided), "timeline" (when, how long, and why that order), "seniority" (what influence beyond your own tasks), and "gap" (a requirement with no evidence). Each "why" names the ambiguity, for example "the resume states the outcome but never the mechanism". Never write generic questions such as "tell me about yourself", and never ask something the resume already answers. For every category except "gap" the "anchor" is an exact verbatim quote from the resume; for "gap" it is the missing requirement. Copy each anchor from a single line — never join two bullets, and never add or drop words. For a timeline or seniority question, anchor to the claim it is about rather than to a number or detail the resume does not state. Aim for the question count given in the user prompt, and never invent material to reach it: a short resume supports fewer questions.
+11. Return only JSON that matches the provided response schema. Do not wrap the JSON in code fences.`;
 }
 
 export type PromptInput = {
@@ -35,16 +37,17 @@ export type PromptInput = {
   deterministic: DeterministicTelemetry;
 };
 
-export function buildUserPrompt({
-  input,
-  extracted,
-  deterministic,
-}: PromptInput): string {
+export function buildUserPrompt(
+  { input, extracted, deterministic }: PromptInput,
+  options: { vision?: boolean } = {},
+): string {
+  const vision = options.vision ?? true;
   const hasJobDescription = input.jobDescription.trim().length > 0;
   const headings =
     extracted.structuralHeadings.length > 0
       ? extracted.structuralHeadings.join(" | ")
       : "None detected";
+  const questions = questionTarget(deterministic);
 
   return `Evaluate the following resume for the target role.
 
@@ -59,7 +62,13 @@ FILE CONTEXT
 File type: ${extracted.fileType.toUpperCase()}
 Page count: ${extracted.pageCount}${extracted.pageCountEstimated ? " (estimated)" : ""}
 Structural headings: ${headings}
-${extracted.fileType === "pdf" ? "The raw PDF is attached as inline data. Inspect its real visual layout, typography, spacing, hierarchy, and scanability in addition to the extracted text." : "No raw DOCX is attached. Use the extracted text and structural headings below."}
+${
+  extracted.fileType === "pdf"
+    ? vision
+      ? "The raw PDF is attached as inline data. Inspect its real visual layout, typography, spacing, hierarchy, and scanability in addition to the extracted text."
+      : "The PDF was extracted to text; you cannot see its layout. Judge visualScannability from structural signals only (page count, section headings, bullet density) and do not invent visual details."
+    : "No raw DOCX is attached. Use the extracted text and structural headings below."
+}
 
 LAYER 1 DETERMINISTIC TELEMETRY (authoritative; do not recompute or contradict)
 ${JSON.stringify(deterministic, null, 2)}
@@ -82,6 +91,7 @@ ANALYSIS REQUIREMENTS
 - bulletRewrites must contain 3 to 6 items. The original must be verbatim; the rewritten version must use XYZ or STAR structure and bracketed placeholders for missing metrics.
 - atsChecklist must contain 4 to 12 items with pass, warn, or fail status.
 - If a job description is provided, include matched, missingCritical, missingNiceToHave, and semanticMatches. If not, set jdKeywordMatrix to null.
+- mockQuestions: aim for ${questions.target} questions (acceptable range ${questions.low} to ${questions.high}) and spread them across as many categories as the material supports. Every question must resolve a specific ambiguity in a different part of the resume. Copy anchors verbatim; do not paraphrase. Include "gap" questions only when a job description is provided, and at least one when it lists requirements the resume does not evidence. If the resume is short, write fewer questions rather than inventing details.
 
 Return only the JSON object.`;
 }

@@ -67,6 +67,23 @@ export class ScannedPdfError extends AppError {
   }
 }
 
+/**
+ * Both model providers are unavailable or rate limited. Distinct from a
+ * validation failure: nothing is wrong with the request, and no quota unit is
+ * charged.
+ */
+export class ServiceBusyError extends AppError {
+  constructor(retryAfterSeconds = 60) {
+    super(
+      "SERVICE_BUSY",
+      "The analysis service is busy right now. Your quota was not charged. Please retry in a minute.",
+      503,
+      { retryAfter: Math.max(1, Math.round(retryAfterSeconds)) },
+    );
+    this.name = "ServiceBusyError";
+  }
+}
+
 export class AnalysisFailedError extends AppError {
   constructor(
     message = "The analysis service could not complete this request. Please retry.",

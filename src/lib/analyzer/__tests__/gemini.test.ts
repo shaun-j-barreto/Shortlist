@@ -1,9 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { generateAnalysis } from "@/lib/analyzer/gemini";
-import { AnalysisFailedError } from "@/lib/analyzer/errors";
+import {
+  AnalysisFailedError,
+  ServiceBusyError,
+} from "@/lib/analyzer/errors";
+import {
+  ProviderError,
+  type ModelProvider,
+  type ProviderRequest,
+} from "@/lib/analyzer/providers/types";
 import { computeDeterministic } from "@/lib/analyzer/deterministic";
 import type { PromptInput } from "@/lib/analyzer/prompt";
-import type { AnalysisPayload } from "@/lib/analyzer/types";
+import type {
+  AnalysisPayload,
+  MockQuestion,
+} from "@/lib/analyzer/types";
 
 const RESUME = `Jordan Lee
 jordan.lee@example.com · +1 415 555 0134
@@ -34,7 +45,7 @@ vi.mock("@google/genai", () => {
 
 function makePayload(
   overrides: Partial<AnalysisPayload> = {},
-): AnalysisPayload {
+): AnalysisPayload & { mockQuestions: MockQuestion[] } {
   return {
     rubricScores: {
       keywordAlignment: 70,
@@ -139,6 +150,35 @@ function makePayload(
         item: "Weak verbs",
         status: "fail",
         fix: "Replace 'responsible for'.",
+      },
+    ],
+    mockQuestions: [
+      {
+        question:
+          "You cut p95 latency 38% for 2.4M users. How was that number measured?",
+        category: "metric",
+        anchor: "cutting p95 latency 38% for 2.4M users.",
+        why: "Tests whether the metric can be defended.",
+      },
+      {
+        question: "What did you personally own in this migration?",
+        category: "scope",
+        anchor: "Mentored 6 engineers across 3 teams",
+        why: "Separates own work from the team's.",
+      },
+      {
+        question:
+          "The role requires Kubernetes and the resume shows none. How would you close that gap?",
+        category: "gap",
+        anchor: "kubernetes",
+        why: "Checks ramp-up speed on a missing requirement.",
+      },
+      {
+        question:
+          "What specifically reduced escaped defects by 27%?",
+        category: "mechanism",
+        anchor: "reduced escaped defects 27%.",
+        why: "States the outcome without the mechanism.",
       },
     ],
     ...overrides,
@@ -320,6 +360,107 @@ describe("generateAnalysis", () => {
     ]);
   });
 
+  it("drops a paraphrased question anchor instead of failing the report", async () => {
+    const invalid = makePayload({
+      jdKeywordMatrix: {
+        matched: [],
+        missingCritical: ["kubernetes"],
+        missingNiceToHave: [],
+        semanticMatches: [],
+      },
+    });
+    invalid.mockQuestions[0] = {
+      question: "How was the 38% latency win measured?",
+      category: "metric",
+      anchor: "reduced latency by 38 percent",
+      why: "Tests whether the metric can be defended.",
+    };
+
+    respondWith(JSON.stringify(invalid));
+
+    const result = await generateAnalysis(
+      makePromptInput({ jobDescription: "Kubernetes and Go" }),
+    );
+
+    expect(mocks.generateContent).toHaveBeenCalledTimes(1);
+    expect(result.questionsDropped).toBe(1);
+    expect(result.payload.mockQuestions).toHaveLength(3);
+    expect(
+      result.payload.mockQuestions?.some(
+        (item) => item.question === "How was the 38% latency win measured?",
+      ),
+    ).toBe(false);
+  });
+
+  it("drops a gap question that names a requirement the candidate has", async () => {
+    const invalid = makePayload({
+      jdKeywordMatrix: {
+        matched: ["typescript"],
+        missingCritical: ["kubernetes"],
+        missingNiceToHave: [],
+        semanticMatches: [],
+      },
+    });
+    invalid.mockQuestions[2] = {
+      question: "Would you say your TypeScript is production grade?",
+      category: "gap",
+      anchor: "typescript",
+      why: "Probes a gap that does not exist.",
+    };
+
+    respondWith(JSON.stringify(invalid));
+
+    const result = await generateAnalysis(
+      makePromptInput({ jobDescription: "TypeScript and Kubernetes" }),
+    );
+
+    expect(result.questionsDropped).toBe(1);
+    expect(result.payload.mockQuestions).toHaveLength(3);
+  });
+
+  it("drops a duplicated question", async () => {
+    const payload = makePayload({
+      jdKeywordMatrix: {
+        matched: [],
+        missingCritical: ["kubernetes"],
+        missingNiceToHave: [],
+        semanticMatches: [],
+      },
+    });
+    const [first] = payload.mockQuestions;
+    payload.mockQuestions = [...payload.mockQuestions, first];
+
+    respondWith(JSON.stringify(payload));
+
+    const result = await generateAnalysis(
+      makePromptInput({ jobDescription: "Kubernetes and Go" }),
+    );
+
+    expect(result.questionsDropped).toBe(1);
+    expect(result.payload.mockQuestions).toHaveLength(4);
+  });
+
+  it("strips Markdown from a question without touching its anchor", async () => {
+    const payload = makePayload();
+    payload.mockQuestions[0] = {
+      question: "**How** was the `38%` measured?",
+      category: "metric",
+      anchor: "cutting p95 latency 38% for 2.4M users.",
+      why: "Probes **measurement** rigour.",
+    };
+
+    respondWith(JSON.stringify(payload));
+
+    const result = await generateAnalysis(makePromptInput());
+
+    expect(result.payload.mockQuestions?.[0]?.question).toBe(
+      "How was the 38% measured?",
+    );
+    expect(result.payload.mockQuestions?.[0]?.anchor).toBe(
+      "cutting p95 latency 38% for 2.4M users.",
+    );
+  });
+
   it("retries once after an empty response", async () => {
     respondWith("");
     respondWith(JSON.stringify(makePayload()));
@@ -340,13 +481,14 @@ describe("generateAnalysis", () => {
     expect(mocks.generateContent).toHaveBeenCalledTimes(2);
   });
 
-  it("fails when the request itself throws twice", async () => {
+  it("reports the service busy when the request itself fails twice", async () => {
     mocks.generateContent.mockRejectedValueOnce(new Error("network"));
     mocks.generateContent.mockRejectedValueOnce(new Error("network"));
 
     await expect(generateAnalysis(makePromptInput())).rejects.toBeInstanceOf(
-      AnalysisFailedError,
+      ServiceBusyError,
     );
+    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
   });
 
   it("passes an abort signal on every attempt", async () => {
@@ -360,14 +502,214 @@ describe("generateAnalysis", () => {
     expect(call.config?.abortSignal).toBeInstanceOf(AbortSignal);
   });
 
-  it("does not retry a timeout", async () => {
+  it("does not retry a timeout and reports the service busy", async () => {
     const timeout = new Error("The operation timed out");
     timeout.name = "TimeoutError";
     mocks.generateContent.mockRejectedValueOnce(timeout);
 
     await expect(generateAnalysis(makePromptInput())).rejects.toBeInstanceOf(
-      AnalysisFailedError,
+      ServiceBusyError,
     );
     expect(mocks.generateContent).toHaveBeenCalledTimes(1);
+  });
+});
+
+type FakeProvider = ModelProvider & {
+  generate: Mock<
+    (request: ProviderRequest) => Promise<{
+      text: string;
+      inputTokens: number | null;
+      outputTokens: number | null;
+    }>
+  >;
+};
+
+function fakeProvider(
+  id: ModelProvider["id"],
+  generate: (request: ProviderRequest) => Promise<{
+    text: string;
+    inputTokens: number | null;
+    outputTokens: number | null;
+  }>,
+  overrides: Partial<ModelProvider> = {},
+): FakeProvider {
+  return {
+    id,
+    model: `${id}-test`,
+    supportsPdf: id === "google",
+    maxOutputTokens: 8192,
+    ...overrides,
+    generate: vi.fn(generate),
+  };
+}
+
+function validResponse() {
+  return {
+    text: JSON.stringify(makePayload()),
+    inputTokens: 1_000,
+    outputTokens: 500,
+  };
+}
+
+function providerFailure(
+  provider: ModelProvider["id"],
+  kind: "rate_limit" | "unavailable" | "network" | "timeout" | "auth",
+): ProviderError {
+  return new ProviderError({ provider, kind });
+}
+
+describe("provider fallback", () => {
+  it("switches to the fallback when the primary is rate limited", async () => {
+    const primary = fakeProvider("google", async () => {
+      throw providerFailure("google", "rate_limit");
+    });
+    const fallback = fakeProvider("tokenrouter", async () => validResponse());
+
+    const result = await generateAnalysis(makePromptInput(), {
+      providers: { primary, fallback },
+    });
+
+    expect(result.provider).toBe("tokenrouter");
+    expect(result.attempts).toBe(2);
+    expect(primary.generate).toHaveBeenCalledTimes(1);
+    expect(fallback.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches to the fallback when the primary is unavailable", async () => {
+    const primary = fakeProvider("google", async () => {
+      throw providerFailure("google", "unavailable");
+    });
+    const fallback = fakeProvider("tokenrouter", async () => validResponse());
+
+    const result = await generateAnalysis(makePromptInput(), {
+      providers: { primary, fallback },
+    });
+
+    expect(result.provider).toBe("tokenrouter");
+  });
+
+  it("does not fall back on an auth error", async () => {
+    const primary = fakeProvider("google", async () => {
+      throw providerFailure("google", "auth");
+    });
+    const fallback = fakeProvider("tokenrouter", async () => validResponse());
+
+    await expect(
+      generateAnalysis(makePromptInput(), {
+        providers: { primary, fallback },
+      }),
+    ).rejects.toBeInstanceOf(AnalysisFailedError);
+    expect(fallback.generate).not.toHaveBeenCalled();
+  });
+
+  it("retries the same provider for a validation failure before touching the fallback", async () => {
+    let call = 0;
+    const primary = fakeProvider("google", async () => {
+      call += 1;
+      return call === 1
+        ? { text: "not json", inputTokens: 100, outputTokens: 10 }
+        : validResponse();
+    });
+    const fallback = fakeProvider("tokenrouter", async () => validResponse());
+
+    const result = await generateAnalysis(makePromptInput(), {
+      providers: { primary, fallback },
+    });
+
+    expect(result.provider).toBe("google");
+    expect(primary.generate).toHaveBeenCalledTimes(2);
+    expect(fallback.generate).not.toHaveBeenCalled();
+  });
+
+  it("uses the fallback after two invalid responses from the primary", async () => {
+    const primary = fakeProvider("google", async () => ({
+      text: "not json",
+      inputTokens: 100,
+      outputTokens: 10,
+    }));
+    const fallback = fakeProvider("tokenrouter", async () => validResponse());
+
+    const result = await generateAnalysis(makePromptInput(), {
+      providers: { primary, fallback },
+    });
+
+    expect(result.provider).toBe("tokenrouter");
+    expect(primary.generate).toHaveBeenCalledTimes(2);
+    expect(fallback.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the service busy when both providers are down", async () => {
+    const primary = fakeProvider("google", async () => {
+      throw providerFailure("google", "rate_limit");
+    });
+    const fallback = fakeProvider("tokenrouter", async () => {
+      throw providerFailure("tokenrouter", "unavailable");
+    });
+
+    await expect(
+      generateAnalysis(makePromptInput(), {
+        providers: { primary, fallback },
+      }),
+    ).rejects.toBeInstanceOf(ServiceBusyError);
+    expect(primary.generate).toHaveBeenCalledTimes(1);
+    expect(fallback.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a text-only fallback that it cannot see the layout", async () => {
+    const input = makePromptInput();
+    input.input.file.fileType = "pdf";
+    input.extracted.fileType = "pdf";
+
+    const primary = fakeProvider("google", async () => {
+      throw providerFailure("google", "unavailable");
+    });
+    const fallback = fakeProvider("tokenrouter", async () => validResponse());
+
+    await generateAnalysis(input, { providers: { primary, fallback } });
+
+    const primaryRequest = primary.generate.mock.calls[0]?.[0] as ProviderRequest;
+    const fallbackRequest = fallback.generate.mock.calls[0]?.[0] as ProviderRequest;
+
+    expect(primaryRequest.pdfBytes).toBeInstanceOf(Uint8Array);
+    expect(primaryRequest.userText).toContain("raw PDF is attached");
+    expect(fallbackRequest.pdfBytes).toBeUndefined();
+    expect(fallbackRequest.userText).toContain("you cannot see its layout");
+  });
+
+  it("runs only the fallback when fallbackOnly is set", async () => {
+    const primary = fakeProvider("google", async () => validResponse());
+    const fallback = fakeProvider("tokenrouter", async () => validResponse());
+
+    const result = await generateAnalysis(makePromptInput(), {
+      providers: { primary, fallback },
+      fallbackOnly: true,
+    });
+
+    expect(result.provider).toBe("tokenrouter");
+    expect(primary.generate).not.toHaveBeenCalled();
+  });
+
+  it("fails clearly when fallbackOnly is requested without a fallback", async () => {
+    const primary = fakeProvider("google", async () => validResponse());
+
+    await expect(
+      generateAnalysis(makePromptInput(), {
+        providers: { primary, fallback: null },
+        fallbackOnly: true,
+      }),
+    ).rejects.toBeInstanceOf(AnalysisFailedError);
+  });
+
+  it("does not retry a rate limit on a lone provider", async () => {
+    const primary = fakeProvider("google", async () => {
+      throw providerFailure("google", "rate_limit");
+    });
+
+    await expect(
+      generateAnalysis(makePromptInput(), {
+        providers: { primary, fallback: null },
+      }),
+    ).rejects.toBeInstanceOf(ServiceBusyError);
+    expect(primary.generate).toHaveBeenCalledTimes(1);
   });
 });

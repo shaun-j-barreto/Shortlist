@@ -209,6 +209,8 @@ export function AnalyzeResumeModalHost() {
       setState({ status: "idle" });
       setOpen(false);
       router.push(`/reports/${result.reportId}`);
+      // Refresh so the server-rendered sidebar picks up the new report.
+      router.refresh();
       return;
     }
 
@@ -219,7 +221,7 @@ export function AnalyzeResumeModalHost() {
 
     if (result.error.code === "UNAUTHENTICATED") {
       setOpen(false);
-      router.push("/login?next=/");
+      router.push("/login?next=/dashboard");
       return;
     }
 

@@ -6,10 +6,25 @@ import type {
   AnalysisTelemetry,
   AnalyzeInput,
   AnalyzeResponse,
+  FileType,
   HistoryEntry,
 } from "@/lib/analyzer/types";
 
 type AnalysisRow = typeof analyses.$inferSelect;
+
+/**
+ * Slim projection for the dashboard sidebar. Deliberately excludes the analysis
+ * and telemetry JSONB: a layout should not ship every report body to render a
+ * list of titles.
+ */
+export type AnalysisSummary = {
+  id: string;
+  label: string;
+  role: string;
+  score: number;
+  fileType: FileType;
+  createdAt: string;
+};
 
 export type SaveAnalysisInput = {
   userId: string;
@@ -187,6 +202,51 @@ export async function getRecentAnalyses(
     .limit(limit);
 
   return rows.map(toHistoryEntry);
+}
+
+/**
+ * Projects an already-loaded report into a sidebar row, so a page that needs
+ * both the report body and the history does not have to query twice.
+ */
+export function toAnalysisSummary(entry: HistoryEntry): AnalysisSummary {
+  return {
+    id: entry.id,
+    label: entry.label,
+    role: entry.data.meta.role,
+    score: entry.data.score,
+    fileType: entry.data.meta.fileType,
+    createdAt: entry.savedAt,
+  };
+}
+
+/** Sidebar projection: titles, scores, and dates only. */
+export async function getAnalysisSummaries(
+  userId: string,
+  limit = ANALYSIS_RETENTION_LIMIT,
+): Promise<AnalysisSummary[]> {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: analyses.id,
+      label: analyses.label,
+      role: analyses.role,
+      score: analyses.score,
+      fileType: analyses.fileType,
+      createdAt: analyses.createdAt,
+    })
+    .from(analyses)
+    .where(eq(analyses.userId, userId))
+    .orderBy(desc(analyses.createdAt))
+    .limit(limit);
+
+  return rows.map((row) => ({
+    id: row.id,
+    label: row.label,
+    role: row.role,
+    score: row.score,
+    fileType: row.fileType,
+    createdAt: row.createdAt.toISOString(),
+  }));
 }
 
 export async function deleteAnalysis(

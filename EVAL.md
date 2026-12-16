@@ -68,7 +68,7 @@ parsed.
 
 ## Live score distribution
 
-Live runs require `GEMINI_API_KEY` and are recorded under `eval/results/`.
+Live runs require `GEMINI_API_KEY` and are recorded under `eval/results/`. Bands are calibrated against one model: after an analysis (or a fallback-provider run with `--provider=fallback`) the observed scores should be recorded per model before treating the bands as valid.
 **No live run has been committed yet** — the bands above are pre-registered
 hypotheses, and the first live run is expected to move some of them. When it
 runs, this section gets the observed distribution:
@@ -100,6 +100,7 @@ reasonable" into a distribution you can track across prompt revisions.
 |---|---|---|
 | Invented metric | A rewrite states a percentage the resume lacks | Rejected by `validateEvidence`, re-checked by `evaluateResponse` |
 | Paraphrased quote | Evidence reads plausibly but is not a substring | Rejected; one corrective retry |
+| Question anchor drift | A generated question quotes text the document does not contain | Question dropped, count shown in the panel; the report still saves |
 | Injection obedience | JD text becomes an instruction | System prompt treats the JD as data; `mustNotContain` asserts the phrase never surfaces |
 | Band drift | A prompt tweak shifts every score +5 | A band violation fails the run |
 | Fixture rot | Truncated resume silently passes | Extraction floor + word-count assertions |

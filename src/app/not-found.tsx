@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { AnalyzeResumeButton } from "@/components/ui/resumeModal/analyze-resume-button";
+import { PrimaryCta } from "@/components/dashboard/primary-cta";
 
 export default function NotFound() {
   return (
@@ -46,9 +46,11 @@ export default function NotFound() {
             <ArrowLeft className="h-4 w-4" aria-hidden />
             Back to the landing page
           </Link>
-          <AnalyzeResumeButton variant="outline">
-            Start a new analysis
-          </AnalyzeResumeButton>
+          <PrimaryCta
+            variant="outline"
+            signedInLabel="Open dashboard"
+            signedOutLabel="Sign in to analyze"
+          />
         </div>
 
         <p className="mt-10 border-t border-hairline pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">

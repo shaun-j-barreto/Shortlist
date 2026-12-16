@@ -1,4 +1,4 @@
-import { AnalyzeResumeButton } from "@/components/ui/resumeModal/analyze-resume-button";
+import { PrimaryCta } from "@/components/dashboard/primary-cta";
 import { SampleAuditButton } from "@/components/landing/sample-audit-button";
 
 const indexLinks = [
@@ -38,7 +38,7 @@ export function SiteFooter() {
             </div>
 
             <div className="flex flex-col justify-end gap-3 lg:col-span-5">
-              <AnalyzeResumeButton className="w-full sm:w-auto" />
+              <PrimaryCta className="w-full sm:w-auto" signedInLabel="Open dashboard" />
               <SampleAuditButton
                 variant="inverse"
                 label="See a specimen first"

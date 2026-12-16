@@ -7,11 +7,14 @@ import { ResultsClient } from "./results-client";
 type ServerAnalysisProviderProps = {
   entries: HistoryEntry[];
   activeId: string;
+  /** Set when the page already sits inside the dashboard shell. */
+  chrome?: boolean;
 };
 
 export function ServerAnalysisProvider({
   entries,
   activeId,
+  chrome = true,
 }: ServerAnalysisProviderProps) {
   return (
     <AnalysisProvider
@@ -19,7 +22,7 @@ export function ServerAnalysisProvider({
       initialEntries={entries}
       initialActiveId={activeId}
     >
-      <ResultsClient />
+      <ResultsClient chrome={chrome} />
     </AnalysisProvider>
   );
 }

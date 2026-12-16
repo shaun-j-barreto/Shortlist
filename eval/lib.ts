@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import JSZip from "jszip";
-import { MIN_EXTRACTED_TEXT_CHARS } from "@/lib/constants";
+import {
+  MAX_MOCK_QUESTIONS,
+  MIN_EXTRACTED_TEXT_CHARS,
+  MIN_MOCK_QUESTIONS,
+} from "@/lib/constants";
 import type { AnalyzeResponse, AnalyzeInput } from "@/lib/analyzer/types";
 
 /**
@@ -172,6 +176,10 @@ function analysisText(response: AnalyzeResponse): string {
       ...analysis.missing.flatMap((item) => [item.title, item.detail]),
       ...analysis.bulletRewrites.map((item) => item.rationale),
       ...analysis.atsChecklist.map((item) => item.item),
+      ...(analysis.mockQuestions ?? []).flatMap((item) => [
+        item.question,
+        item.why,
+      ]),
     ].join(" "),
   );
 }
@@ -243,6 +251,58 @@ export function evaluateResponse(
   if (fixture.jobDescription && !response.analysis.jdKeywordMatrix) {
     problems.push("job description supplied but jdKeywordMatrix is null");
   }
+
+  const questions = response.analysis.mockQuestions ?? [];
+  if (questions.length < MIN_MOCK_QUESTIONS) {
+    problems.push(
+      `only ${questions.length} interview questions (minimum ${MIN_MOCK_QUESTIONS})`,
+    );
+  }
+  if (questions.length > MAX_MOCK_QUESTIONS) {
+    problems.push(
+      `${questions.length} interview questions exceeds the cap of ${MAX_MOCK_QUESTIONS}`,
+    );
+  }
+
+  const seenQuestions = new Set<string>();
+  questions.forEach((item, index) => {
+    const key = normalize(item.question).replace(/[^a-z0-9 ]/g, "");
+    if (seenQuestions.has(key)) {
+      problems.push(`mockQuestions[${index}] duplicates another question`);
+    }
+    seenQuestions.add(key);
+  });
+
+  if (questions.length >= 10) {
+    const categories = new Set(questions.map((item) => item.category));
+    if (categories.size < 3) {
+      problems.push(
+        `${questions.length} questions but only ${categories.size} categories`,
+      );
+    }
+  }
+
+  const missingTerms = new Set(
+    [
+      ...(response.analysis.jdKeywordMatrix?.missingCritical ?? []),
+      ...(response.analysis.jdKeywordMatrix?.missingNiceToHave ?? []),
+    ].map(normalize),
+  );
+
+  questions.forEach((item, index) => {
+    if (item.category === "gap") {
+      if (missingTerms.size > 0 && !missingTerms.has(normalize(item.anchor))) {
+        problems.push(
+          `mockQuestions[${index}].anchor is not a missing requirement`,
+        );
+      }
+      return;
+    }
+
+    if (!resume.includes(normalize(item.anchor))) {
+      problems.push(`mockQuestions[${index}].anchor is not verbatim`);
+    }
+  });
 
   return problems;
 }

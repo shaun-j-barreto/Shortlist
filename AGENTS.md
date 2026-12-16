@@ -24,7 +24,7 @@ Shortlist is a Next.js 15 (App Router) resume diagnostic web app. Guests can bro
 ## Hard Constraints
 
 - **Keep Gemini API Key:** Preserve `process.env.GEMINI_API_KEY` via `new GoogleGenAI({})`. Keep the model configurable via `process.env.GEMINI_MODEL ?? "gemini-3-flash-preview"`. Never expose keys to client bundles.
-- **Zero PII Logging:** NEVER `console.log` uploaded filenames, resume text, job descriptions, or raw Gemini outputs. Guests are ephemeral. Accounts keep only the newest three derived reports plus a monthly counter — never raw PDF/DOCX files, file names, or resume text in logs. Account deletion cascades.
+- **Zero PII Logging:** NEVER `console.log` uploaded filenames, resume text, job descriptions, or raw Gemini outputs. Guests are ephemeral. Accounts keep only the newest ten derived reports plus a monthly counter — never raw PDF/DOCX files, file names, or resume text in logs. Account deletion cascades.
 - **Auth & Database:** Better Auth with Google OAuth only (no email/password, no Resend). Drizzle schema in `src/lib/db/schema.ts` is the source of truth; regenerate core auth tables with `npx @better-auth/cli generate` after changing auth config. Every analysis query must be scoped by `userId`.
 - **No Secret Leakage:** Never read, print, or modify `.env` values.
 - **Clean Dependencies:** Remove unused `three`, `@react-three/fiber`, `@types/three`, `tailwind-scrollbar`, and `@tabler/icons-react`.
@@ -33,11 +33,12 @@ Shortlist is a Next.js 15 (App Router) resume diagnostic web app. Guests can bro
 ## Target Architecture (`src/`)
 
 - `src/app/page.tsx` — React Server Component landing page composing client islands.
+- `src/app/dashboard/page.tsx` — Auth-only workspace: quota, history sidebar, and the analyze entry point.
 - `src/app/results/page.tsx` — Public specimen viewer (localStorage-backed sample, `idle | loading | ready | error`).
-- `src/app/reports/[id]/page.tsx` — Auth-only server-loaded report plus the newest three entries.
-- `src/app/account/page.tsx` — Auth-only profile defaults, quota, and saved report list.
+- `src/app/reports/[id]/page.tsx` — Auth-only server-loaded report inside the dashboard shell, plus the newest ten entries.
+- `src/app/account/page.tsx` — Auth-only profile defaults, quota, and saved report list (rendered inside the dashboard shell).
 - `src/app/login/page.tsx` — Public Google sign-in page.
-- `src/app/api/submit/route.ts` — Server route (`export const maxDuration = 60`): session, quota, per-user cache, persistence, pruning.
+- `src/app/api/submit/route.ts` — Server route (`export const maxDuration = 120`): session, durable rate limit, dedupe, atomic quota reservation, persistence, pruning.
 - `src/app/api/usage/route.ts` — Remaining analyses, reset date, and form defaults.
 - `src/app/api/reports/route.ts`, `src/app/api/reports/[id]/route.ts` — User-scoped report deletion.
 - `src/app/api/auth/[...all]/route.ts` — Better Auth handler.
@@ -58,7 +59,8 @@ Shortlist is a Next.js 15 (App Router) resume diagnostic web app. Guests can bro
   - `schema.ts` — Shared Zod schemas, JSON Schema export, and inferred TypeScript types.
   - `gemini.ts` — Typed `@google/genai` multimodal call (PDF via `inlineData`; DOCX via extracted text) with `responseJsonSchema`, Zod parse, and 1 retry.
   - `scoring.ts` — Deterministic weighted 0–100 score calculation (never trust LLM total arithmetic).
-  - `cache.ts` — SHA-256 content-hash in-memory LRU cache + per-user sliding-window rate limiter.
+  - `fingerprint.ts` — SHA-256 content hash used for durable per-user dedupe.
+  - `evidence-map.ts` — deterministic coverage map built from stored analysis JSON.
 
 ## Design System Rules ("Editorial Instrument")
 

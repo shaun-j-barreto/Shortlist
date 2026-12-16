@@ -51,7 +51,10 @@ async function countEvent(event: OpsEvent): Promise<void> {
   try {
     await recordOpsEvent(event);
   } catch (error) {
-    logEvent("ops_event_failed", { event, errorName: getErrorName(error) });
+    logEvent("ops_event_failed", {
+      failedEvent: event,
+      errorName: getErrorName(error),
+    });
   }
 }
 
@@ -60,7 +63,11 @@ async function respondToAnalysisError(
   fallbackMessage: string,
 ): Promise<NextResponse<ApiErrorBody>> {
   if (error instanceof AppError) {
-    await countEvent("validation_rejected");
+    // 4xx is a rejected input; 5xx (provider outage, invalid model output) is
+    // a failed analysis, not a validation failure.
+    await countEvent(
+      error.status < 500 ? "validation_rejected" : "analysis_failed",
+    );
     logEvent("analysis_rejected", {
       code: error.code,
       status: error.status,
